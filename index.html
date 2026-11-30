@@ -103,6 +103,14 @@ nav.tabs svg{width:24px;height:24px}
 .days{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--line)}
 .days.late{background:var(--exp);color:#fff}
 .from{color:var(--warn)}
+.st{font-size:11px;padding:2px 8px;border-radius:10px;display:inline-block;margin-top:3px}
+.st.pending{background:rgba(183,121,31,.15);color:var(--warn)} .st.rejected{background:rgba(192,57,43,.12);color:var(--exp)}
+.tx.rej{opacity:.6} .tx.rej .amt{text-decoration:line-through}
+.apv{display:flex;gap:8px;margin:2px 0 10px}
+.apv button{flex:1;border:0;border-radius:10px;padding:9px;font-weight:700}
+.apv .ok{background:var(--inc);color:#fff} .apv .no{background:var(--line);color:var(--exp)}
+.nbadge{position:absolute;top:4px;margin-inline-start:22px;background:var(--exp);color:#fff;font-size:10px;border-radius:10px;padding:1px 6px;min-width:18px}
+nav.tabs button{position:relative}
 </style>
 </head>
 <body>
@@ -179,6 +187,7 @@ nav.tabs svg{width:24px;height:24px}
 
     <!-- LIST / REPORTS -->
     <section id="v-list" class="hidden">
+      <div id="approvals"></div>
       <div class="card">
         <div class="seg" id="periodSeg">
           <button data-p="this" class="on">الشهر الحالي</button>
@@ -189,6 +198,11 @@ nav.tabs svg{width:24px;height:24px}
           <div><label class="f">من</label><input class="in" type="date" id="dFrom"></div>
           <div><label class="f">إلى</label><input class="in" type="date" id="dTo"></div>
         </div>
+        <input class="in" id="fText" type="search" placeholder="🔍 بحث في البيان أو البند…" style="margin-top:10px">
+        <div class="row" style="margin-top:10px">
+          <select class="in" id="fUser"><option value="">كل الحسابات</option></select>
+          <select class="in" id="fStatus"><option value="approved">المعتمدة</option><option value="pending">بانتظار الموافقة</option><option value="rejected">المرفوضة</option><option value="all">كل الحالات</option></select>
+        </div>
         <div class="row" style="margin-top:10px">
           <select class="in" id="fKind"><option value="">الكل</option><option value="expense">مصروفات فقط</option><option value="income">وارد فقط</option></select>
           <select class="in" id="fCat"><option value="">كل البنود</option></select>
@@ -198,7 +212,8 @@ nav.tabs svg{width:24px;height:24px}
           <div class="kpi"><small>منصرف</small><b class="amt expense" id="kExp">0</b></div>
           <div class="kpi"><small>الصافي</small><b id="kNet">0</b></div>
         </div>
-        <button class="btn sec" id="exportBtn">تصدير Excel للفترة</button>
+        <div class="muted" id="kNote" style="margin-top:8px"></div>
+        <button class="btn sec" id="exportBtn">تصدير Excel (حسب البحث)</button>
       </div>
       <div id="txList"></div>
     </section>
@@ -214,6 +229,7 @@ nav.tabs svg{width:24px;height:24px}
         <div class="list-item"><span>إجمالي الوارد (كل المدة)</span><b class="amt income" id="tInc">—</b></div>
         <div class="list-item"><span>إجمالي المصروفات (كل المدة)</span><b class="amt expense" id="tExp">—</b></div>
         <div class="list-item"><span>فلوس عهد مع الأفراد</span><b class="amt" style="color:var(--warn)" id="tCus">—</b></div>
+        <div class="list-item hidden" id="tPendRow" style="cursor:pointer"><span>⏳ حركات بانتظار موافقتك</span><b id="tPend">—</b></div>
       </div>
       <div class="sec-title" id="monthTitle">الشهر الحالي</div>
       <div class="card">
@@ -244,6 +260,8 @@ nav.tabs svg{width:24px;height:24px}
       <div id="adminArea" class="hidden">
         <div class="sec-title">المستخدمون والصلاحيات</div>
         <div class="card"><div id="usersList"></div><button class="btn" id="addUserBtn">+ إضافة مستخدم</button></div>
+        <div class="sec-title">تنبيهات تليجرام</div>
+        <div class="card" id="tgCard"><p class="muted" id="tgStatus" style="margin:0">جارٍ التحقق…</p><div id="tgBtns"></div></div>
         <div class="sec-title">تنبيه العهد</div>
         <div class="card"><div class="row"><span style="flex:2">نبّهني لو العهدة لم تُسوَّ بعد (أيام)</span><input class="in" id="alertDays" type="number" min="1" inputmode="numeric" style="flex:1;text-align:center"></div></div>
         <div class="sec-title">البنود</div>
@@ -258,7 +276,7 @@ nav.tabs svg{width:24px;height:24px}
 
   <nav class="tabs">
     <button data-v="add" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>إضافة</button>
-    <button data-v="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>الحركات</button>
+    <button data-v="list"><span class="nbadge hidden" id="pendBadge"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>الحركات</button>
     <button data-v="cash" class="hidden" id="cashTab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/><path d="M8 6V4h8v2"/></svg>الخزنة</button>
     <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>الإعدادات</button>
   </nav>

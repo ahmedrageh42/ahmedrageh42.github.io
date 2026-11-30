@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -108,13 +108,15 @@ function renderCustodyAlert() {
   const open = openCustodies();
   const late = open.filter(c => daysSince(c.given_at) >= alertDays);
   try { if (navigator.setAppBadge) { late.length && can.admin() ? navigator.setAppBadge(late.length) : navigator.clearAppBadge(); } } catch {}
-  if (!can.admin() || !open.length) { box.innerHTML = ''; return; }
+  const pendLine = can.admin() && pendingRows.length ? `<div class="alert" id="pendAlert" style="cursor:pointer"><b>⏳ ${pendingRows.length} حركة بانتظار موافقتك</b>اضغط للمراجعة</div>` : '';
+  if (!can.admin() || !open.length) { box.innerHTML = pendLine; if ($('#pendAlert')) $('#pendAlert').onclick = () => go('list'); return; }
   const total = open.reduce((s, c) => s + +c.remaining, 0);
   box.innerHTML = `<div class="alert ${late.length ? 'red' : ''}" id="alertBox">
     <b>${late.length ? '⚠️ عهد متأخرة لم تُسوَّ' : '💼 عهد مفتوحة'}: ${open.length} — متبقي ${money(total)} ج</b>
     ${open.map(c => `${esc(c.holder)}: ${money(c.remaining)} ج — منذ ${daysSince(c.given_at)} يوم${daysSince(c.given_at) >= alertDays ? ' ⚠️' : ''}`).join('<br>')}
-  </div>`;
+  </div>` + pendLine;
   $('#alertBox').onclick = () => go('cash');
+  if ($('#pendAlert')) $('#pendAlert').onclick = () => go('list');
 }
 function renderPayFrom(sel, current) {
   const open = openCustodies();
@@ -248,6 +250,8 @@ function applyPerms() {
   $('#meRole').textContent = can.admin() ? 'مدير' : can.viewAll() ? 'إدخال + عرض' : 'إدخال فقط';
   $('#adminArea').classList.toggle('hidden', !can.admin());
   $('#cashTab').classList.toggle('hidden', !can.admin());
+  $('#fUser').classList.toggle('hidden', !can.viewAll());
+  if (me) people[me.id] = me.full_name || me.username;
   $('#exportBtn').classList.toggle('hidden', !can.viewAll());
   $('.tabs [data-v="list"]').lastChild.textContent = can.viewAll() ? 'الحركات' : 'حركاتي';
 }
@@ -268,6 +272,7 @@ $$('.tabs button').forEach(b => b.onclick = () => go(b.dataset.v));
 function refreshCurrent() {
   if (!me || $('#app').classList.contains('hidden')) return;
   if (view === 'add') { loadRecent(); loadCustodies().then(() => { updatePayFrom(); renderCustodyAlert(); }); }
+  if (view !== 'list') loadApprovals();
   if (view === 'cash') loadCash();
   if (view === 'list') loadList();
   if (view === 'set') loadSettings();
@@ -313,7 +318,7 @@ $('#saveBtn').onclick = () => {
   const item = { id: uuid(), kind, amount, category: cat, note: $('#note').value.trim() || null, occurred_at: when.toISOString(), created_by: me.id,
     custody_id: kind === 'expense' && $('#payFrom').value ? $('#payFrom').value : null };
   setQueue([...queue(), item]);
-  toast(navigator.onLine ? 'تم الحفظ ✓' : 'تم الحفظ على الجهاز — سيُرفع عند الاتصال');
+  toast(!navigator.onLine ? 'تم الحفظ على الجهاز — سيُرفع عند الاتصال' : can.admin() ? 'تم الحفظ ✓' : 'تم الإرسال ✓ — بانتظار موافقة المدير');
   resetForm(); loadRecent(); flush();
 };
 async function loadRecent() {
@@ -329,10 +334,14 @@ async function loadRecent() {
   bindRows($('#recentList'), all);
 }
 function txRow(t) {
-  return `<div class="tx" data-id="${t.id}">
+  const who = t._who || people[t.created_by] || (t.created_by === me?.id ? me.full_name : '');
+  const st = t._p ? '<div class="pend">⏳ لم تُرفع بعد</div>'
+    : t.status === 'pending' ? '<span class="st pending">⏳ بانتظار موافقة المدير</span>'
+    : t.status === 'rejected' ? `<span class="st rejected">✗ مرفوضة${t.reject_reason ? ': ' + esc(t.reject_reason) : ''}</span>` : '';
+  return `<div class="tx ${t.status === 'rejected' ? 'rej' : ''}" data-id="${t.id}">
     <div class="ic ${t.kind}">${t.kind === 'income' ? '+' : '−'}</div>
     <div class="mid"><div>${esc(t.category || '')}${t.note ? ' — ' + esc(t.note) : ''}</div>
-      <small>${fmtDT(t.occurred_at)}${t._who ? ' • ' + esc(t._who) : ''}${t.custody_id ? ' • <span class="from">من عهدة ' + esc(custodyName(t.custody_id)) + '</span>' : ''}</small>${t._p ? '<div class="pend">⏳ لم تُرفع بعد</div>' : ''}</div>
+      <small>${fmtDT(t.occurred_at)}${who ? ' • 👤 ' + esc(who) : ''}${t.custody_id ? ' • <span class="from">من عهدة ' + esc(custodyName(t.custody_id)) + '</span>' : ''}</small>${st}</div>
     <div class="amt ${t.kind}">${t.kind === 'income' ? '+' : '−'}${money(t.amount)}</div></div>`;
 }
 function bindRows(box, list) {
@@ -364,40 +373,86 @@ $$('#periodSeg button').forEach(b => b.onclick = () => {
 ['#dFrom', '#dTo', '#fKind', '#fCat'].forEach(s => $(s).onchange = loadList);
 let people = ls.get('people', {});
 let lastRows = [];
+async function loadPeople() {
+  if (!navigator.onLine) return;
+  const { data: ps } = await sb.from('profiles').select('id,full_name,username');
+  if (ps) { people = Object.fromEntries(ps.map(p => [p.id, p.full_name || p.username])); ls.set('people', people); }
+  const sel = $('#fUser'), cur = sel.value;
+  sel.innerHTML = '<option value="">كل الحسابات</option>' + Object.entries(people).map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
+  sel.value = cur;
+}
 async function loadList() {
   const { from, to } = range();
-  const fk = $('#fKind').value, fc = $('#fCat').value;
+  const fk = $('#fKind').value, fc = $('#fCat').value, fu = $('#fUser').value, fs = $('#fStatus').value;
+  const ft = $('#fText').value.trim().toLowerCase();
   let rows = null;
   if (navigator.onLine) {
     let q = sb.from('transactions').select('*').eq('deleted', false).gte('occurred_at', from.toISOString()).lt('occurred_at', to.toISOString()).order('occurred_at', { ascending: false }).limit(5000);
-    if (fk) q = q.eq('kind', fk); if (fc) q = q.eq('category', fc);
+    if (fk) q = q.eq('kind', fk); if (fc) q = q.eq('category', fc); if (fu) q = q.eq('created_by', fu);
+    if (fs !== 'all') q = q.eq('status', fs);
     const { data, error } = await q;
     if (!error) rows = data;
-    if (can.viewAll()) {
-      const { data: ps } = await sb.from('profiles').select('id,full_name,username');
-      if (ps) { people = Object.fromEntries(ps.map(p => [p.id, p.full_name || p.username])); ls.set('people', people); }
-    }
+    if (can.viewAll()) await loadPeople();
+    if (can.admin()) loadApprovals();
   }
-  if (!rows) { rows = (ls.get('listCache', [])).filter(r => new Date(r.occurred_at) >= from && new Date(r.occurred_at) < to && (!fk || r.kind === fk) && (!fc || r.category === fc)); }
-  else if (period === 'this' && !fk && !fc) ls.set('listCache', rows);
-  const pend = queue().filter(r => new Date(r.occurred_at) >= from && new Date(r.occurred_at) < to && (!fk || r.kind === fk) && (!fc || r.category === fc)).map(x => ({ ...x, _p: 1 }));
-  const all = [...pend, ...rows.filter(r => !pend.some(p => p.id === r.id))]
-    .map(r => ({ ...r, _who: can.viewAll() ? people[r.created_by] : '' }))
+  const match = r => new Date(r.occurred_at) >= from && new Date(r.occurred_at) < to && (!fk || r.kind === fk) && (!fc || r.category === fc) && (!fu || r.created_by === fu);
+  if (!rows) rows = ls.get('listCache', []).filter(r => match(r) && (fs === 'all' || r.status === fs));
+  else if (period === 'this' && !fk && !fc && !fu && fs === 'all') ls.set('listCache', rows);
+  const pend = (fs === 'all' || fs === 'pending') ? queue().filter(match).map(x => ({ ...x, _p: 1 })) : [];
+  let all = [...pend, ...rows.filter(r => !pend.some(p => p.id === r.id))]
     .sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at));
+  if (ft) all = all.filter(r => `${r.note || ''} ${r.category || ''} ${people[r.created_by] || ''} ${r.custody_id ? custodyName(r.custody_id) : ''}`.toLowerCase().includes(ft));
   lastRows = all;
-  const inc = all.filter(r => r.kind === 'income').reduce((s, r) => s + +r.amount, 0);
-  const exp = all.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0);
+  const ok = all.filter(r => r.status === 'approved');
+  const inc = ok.filter(r => r.kind === 'income').reduce((s, r) => s + +r.amount, 0);
+  const exp = ok.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0);
   $('#kInc').textContent = money(inc); $('#kExp').textContent = money(exp);
   $('#kNet').textContent = money(inc - exp); $('#kNet').className = 'amt ' + (inc - exp >= 0 ? 'income' : 'expense');
-  // group by day
+  const np = all.filter(r => r.status !== 'approved').length;
+  $('#kNote').textContent = `${all.length} حركة` + (np ? ` — الإجماليات للمعتمدة فقط (${np} غير معتمدة)` : '');
   const groups = {};
   all.forEach(r => { const k = toDateInput(new Date(r.occurred_at)); (groups[k] = groups[k] || []).push(r); });
   const box = $('#txList');
   box.innerHTML = all.length ? Object.keys(groups).map(k => {
-    const g = groups[k]; const dExp = g.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0);
+    const g = groups[k]; const dExp = g.filter(r => r.kind === 'expense' && r.status === 'approved').reduce((s, r) => s + +r.amount, 0);
     return `<div class="day"><span>${fmtDate(g[0].occurred_at)}</span><span>${dExp ? 'منصرف ' + money(dExp) : ''}</span></div><div class="card" style="padding:0 14px">${g.map(txRow).join('')}</div>`;
-  }).join('') : '<div class="card empty">لا توجد حركات في هذه الفترة</div>';
+  }).join('') : '<div class="card empty">لا توجد نتائج</div>';
   bindRows(box, all);
+}
+let searchT;
+$('#fText').oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadList, 350); };
+['#fUser', '#fStatus'].forEach(x => $(x).onchange = loadList);
+
+/* ---------- approvals (admin) ---------- */
+let pendingRows = [];
+async function loadApprovals() {
+  if (!can.admin() || !navigator.onLine) return;
+  const { data } = await sb.from('transactions').select('*').eq('deleted', false).eq('status', 'pending').order('created_at').limit(200);
+  pendingRows = data || [];
+  const b = $('#pendBadge'); b.textContent = pendingRows.length; b.classList.toggle('hidden', !pendingRows.length);
+  try { if (navigator.setAppBadge && pendingRows.length) navigator.setAppBadge(pendingRows.length); } catch {}
+  renderCustodyAlert();
+  const tp = $('#tPendRow'); if (tp) { tp.classList.toggle('hidden', !pendingRows.length); $('#tPend').textContent = `${pendingRows.length} — ${money(pendingRows.reduce((s, r) => s + (r.kind === 'expense' ? +r.amount : 0), 0))} ج`; tp.onclick = () => go('list'); }
+  const box = $('#approvals');
+  if (!pendingRows.length) { box.innerHTML = ''; return; }
+  const tot = pendingRows.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0);
+  box.innerHTML = `<div class="card" style="border:2px solid var(--warn)">
+    <div class="row" style="justify-content:space-between"><b>⏳ بانتظار موافقتك (${pendingRows.length}) — ${money(tot)} ج</b>
+    ${pendingRows.length > 1 ? '<button class="btn sm" id="apAll" style="flex:none;background:var(--inc)">موافقة على الكل</button>' : ''}</div>
+    ${pendingRows.map(r => txRow(r) + `<div class="apv" data-id="${r.id}"><button class="ok">✓ موافقة</button><button class="no">✗ رفض</button></div>`).join('')}</div>`;
+  $$('.apv', box).forEach(el => {
+    $('.ok', el).onclick = () => setStatus([el.dataset.id], 'approved');
+    $('.no', el).onclick = () => { const why = prompt('سبب الرفض (اختياري):', '') ; if (why === null) return; setStatus([el.dataset.id], 'rejected', why); };
+  });
+  $$('.tx', box).forEach(el => el.onclick = () => editTx(pendingRows.find(x => x.id === el.dataset.id)));
+  if ($('#apAll')) $('#apAll').onclick = () => { if (confirm(`موافقة على ${pendingRows.length} حركة؟`)) setStatus(pendingRows.map(r => r.id), 'approved'); };
+}
+async function setStatus(ids, status, reason) {
+  if (!navigator.onLine) return toast('يحتاج اتصال بالإنترنت');
+  const { error } = await sb.from('transactions').update({ status, reject_reason: status === 'rejected' ? (reason || null) : null }).in('id', ids);
+  if (error) return toast('خطأ: ' + error.message);
+  toast(status === 'approved' ? 'تمت الموافقة ✓' : 'تم الرفض');
+  closeSheet(); await loadCustodies(); refreshCurrent(); loadApprovals();
 }
 
 /* ---------- edit sheets ---------- */
@@ -434,18 +489,22 @@ function bindKindSeg(s, t) {
 function editTx(t) {
   const s = sheet(`<h3>تعديل حركة</h3>${txForm(t)}
     <p class="muted">أضيفت بواسطة ${esc(people[t.created_by] || (t.created_by === me.id ? me.full_name : '—'))} في ${fmtDT(t.created_at)}${t.updated_at ? '<br>آخر تعديل: ' + fmtDT(t.updated_at) : ''}</p>
+    ${t.status === 'pending' ? '<p class="st pending">⏳ بانتظار الموافقة</p>' : t.status === 'rejected' ? '<p class="st rejected">✗ مرفوضة' + (t.reject_reason ? ': ' + esc(t.reject_reason) : '') + '</p>' : t.approved_by && people[t.approved_by] ? '<p class="muted">✓ اعتمدها ' + esc(people[t.approved_by]) + ' ' + fmtDT(t.approved_at) + '</p>' : ''}
+    ${can.admin() && t.status !== 'approved' ? '<div class="apv"><button class="ok" id="eAp">✓ موافقة</button>' + (t.status === 'pending' ? '<button class="no" id="eRj">✗ رفض</button>' : '') + '</div>' : ''}
     <button class="btn" id="eSave">حفظ التعديل</button>
     ${can.admin() ? '<button class="btn sec" id="eHist">سجل تعديلات هذه الحركة</button><div id="eHistBox"></div>' : ''}
     <button class="btn red" id="eDel">حذف الحركة</button>
     <button class="btn sec" id="eClose">إغلاق</button>`);
   bindKindSeg(s, t);
   $('#eClose', s).onclick = closeSheet;
+  if ($('#eAp', s)) $('#eAp', s).onclick = () => setStatus([t.id], 'approved');
+  if ($('#eRj', s)) $('#eRj', s).onclick = () => { const why = prompt('سبب الرفض (اختياري):', ''); if (why !== null) setStatus([t.id], 'rejected', why); };
   $('#eSave', s).onclick = async () => {
     if (!navigator.onLine) return toast('التعديل يحتاج اتصال بالإنترنت');
     const v = readTxForm(s); if (!v) return;
     const { error } = await sb.from('transactions').update(v).eq('id', t.id);
     if (error) return toast('خطأ: ' + error.message);
-    toast('تم التعديل ✓'); closeSheet(); await loadCustodies(); refreshCurrent();
+    toast(can.admin() ? 'تم التعديل ✓' : 'تم التعديل — بانتظار موافقة المدير'); closeSheet(); await loadCustodies(); refreshCurrent();
   };
   $('#eDel', s).onclick = async () => {
     if (!navigator.onLine) return toast('الحذف يحتاج اتصال بالإنترنت');
@@ -488,28 +547,28 @@ $('#exportBtn').onclick = async () => {
   let opening = 0;
   const { data: b } = await sb.rpc('balance_summary', { p_to: from.toISOString() });
   if (b && b[0]) opening = +b[0].balance;
-  const running = !fk && !fc;
+  const fsx = $('#fStatus').value, running = !fk && !fc && !$('#fUser').value && !$('#fText').value.trim() && fsx === 'approved';
   let bal = opening;
-  const head = ['التاريخ', 'الوقت', 'النوع', 'البند', 'البيان', 'وارد', 'منصرف'].concat(running ? ['الرصيد'] : []).concat(['من عهدة', 'أضيف بواسطة']);
+  const head = ['التاريخ', 'الوقت', 'النوع', 'البند', 'البيان', 'وارد', 'منصرف'].concat(running ? ['الرصيد'] : []).concat(['من عهدة', 'الحساب (أضيف بواسطة)', 'الحالة', 'اعتمد بواسطة']);
   const data = [head];
-  if (running) data.push(['', '', '', 'رصيد أول المدة', '', '', '', opening, '', '']);
+  if (running) data.push(['', '', '', 'رصيد أول المدة', '', '', '', opening, '', '', '', '']);
   rows.forEach(r => {
     const d = new Date(r.occurred_at);
-    bal += r.kind === 'income' ? +r.amount : -r.amount;
+    if (r.status === 'approved') bal += r.kind === 'income' ? +r.amount : -r.amount;
     const line = [toDateInput(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`, r.kind === 'income' ? 'وارد' : 'مصروف', r.category || '', r.note || '',
       r.kind === 'income' ? +r.amount : '', r.kind === 'expense' ? +r.amount : ''];
     if (running) line.push(Math.round(bal * 100) / 100);
-    line.push(r.custody_id ? custodyName(r.custody_id) : '', people[r.created_by] || '');
+    line.push(r.custody_id ? custodyName(r.custody_id) : '', people[r.created_by] || '', { approved: 'معتمدة', pending: 'بانتظار الموافقة', rejected: 'مرفوضة' }[r.status] || '', people[r.approved_by] || '');
     data.push(line);
   });
-  const inc = rows.filter(r => r.kind === 'income').reduce((s, r) => s + +r.amount, 0);
-  const exp = rows.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0);
+  const inc = rows.filter(r => r.kind === 'income' && r.status === 'approved').reduce((s, r) => s + +r.amount, 0);
+  const exp = rows.filter(r => r.kind === 'expense' && r.status === 'approved').reduce((s, r) => s + +r.amount, 0);
   data.push([]); data.push(['', '', '', 'الإجمالي', '', inc, exp].concat(running ? [Math.round(bal * 100) / 100] : []));
   const ws = XLSX.utils.aoa_to_sheet(data);
-  ws['!cols'] = [{ wch: 12 }, { wch: 7 }, { wch: 8 }, { wch: 16 }, { wch: 40 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 16 }];
+  ws['!cols'] = [{ wch: 12 }, { wch: 7 }, { wch: 8 }, { wch: 16 }, { wch: 40 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 16 }];
   // summary by category
   const byCat = {};
-  rows.forEach(r => { const k = r.category || '—'; byCat[k] = byCat[k] || { inc: 0, exp: 0, n: 0 }; byCat[k][r.kind === 'income' ? 'inc' : 'exp'] += +r.amount; byCat[k].n++; });
+  rows.filter(r => r.status === 'approved').forEach(r => { const k = r.category || '—'; byCat[k] = byCat[k] || { inc: 0, exp: 0, n: 0 }; byCat[k][r.kind === 'income' ? 'inc' : 'exp'] += +r.amount; byCat[k].n++; });
   const sData = [['البند', 'عدد الحركات', 'وارد', 'منصرف']].concat(Object.entries(byCat).sort((a, b) => b[1].exp - a[1].exp).map(([k, v]) => [k, v.n, v.inc || '', v.exp || '']));
   sData.push([]); sData.push(['الفترة', `${toDateInput(from)} → ${toDateInput(new Date(to - 86400000))}`]);
   sData.push(['رصيد أول المدة', opening]); sData.push(['إجمالي الوارد', inc]); sData.push(['إجمالي المنصرف', exp]); sData.push(['رصيد آخر المدة', Math.round((opening + inc - exp) * 100) / 100]);
@@ -536,6 +595,7 @@ async function loadSettings() {
   $('#bioToggle').disabled = !avail;
   $('#bioNote').textContent = avail ? 'عند التفعيل يُطلب Face ID / البصمة عند فتح التطبيق.' : 'هذا الجهاز أو المتصفح لا يدعم البصمة هنا.';
   $('#alertDays').value = alertDays;
+  if (can.admin()) loadTelegram();
   if (can.admin() && navigator.onLine) { loadUsers(); renderCatsAdmin(); }
 }
 $('#bioToggle').onchange = async e => {
@@ -645,6 +705,33 @@ $('#auditBtn').onclick = async () => {
   $('#auditList').innerHTML = (data || []).map(auditRow).join('') || '<p class="muted">لا يوجد</p>';
 };
 
+/* ---------- Telegram (admin) ---------- */
+async function callNotify(body) {
+  const { data, error } = await sb.functions.invoke('notify', { body });
+  if (error) { try { const j = await error.context.json(); return { error: j.error || error.message }; } catch { return { error: error.message }; } }
+  return data;
+}
+async function loadTelegram() {
+  if (!navigator.onLine) { $('#tgStatus').textContent = 'غير متصل'; return; }
+  const r = await callNotify({ action: 'tg_status' });
+  const btns = $('#tgBtns');
+  if (r.error) { $('#tgStatus').textContent = r.error; btns.innerHTML = ''; return; }
+  if (!r.configured) { $('#tgStatus').textContent = 'لم يتم إعداد بوت تليجرام بعد.'; btns.innerHTML = ''; return; }
+  $('#tgStatus').innerHTML = r.linked ? `✅ مربوط بالبوت <b>@${esc(r.bot)}</b> — هتوصلك الموافقات والملخص اليومي 9 الصبح` : `البوت جاهز <b>@${esc(r.bot)}</b> — اضغط ربط`;
+  btns.innerHTML = r.linked
+    ? '<button class="btn sec" id="tgTest">إرسال رسالة تجريبية</button><button class="btn sec" id="tgDaily">إرسال ملخص العهد الآن</button><button class="btn sec" id="tgUnlink">فصل تليجرام</button>'
+    : '<button class="btn" id="tgLink">ربط تليجرام</button>';
+  if ($('#tgLink')) $('#tgLink').onclick = async () => {
+    const x = await callNotify({ action: 'tg_prepare' }); if (x.error) return toast(x.error);
+    location.href = x.url;
+    toast('اضغط Start في تليجرام ثم ارجع للتطبيق');
+    setTimeout(loadTelegram, 8000);
+  };
+  if ($('#tgTest')) $('#tgTest').onclick = async () => { const x = await callNotify({ action: 'tg_test' }); toast(x.error || 'تم الإرسال ✓'); };
+  if ($('#tgDaily')) $('#tgDaily').onclick = async () => { const x = await callNotify({ action: 'tg_daily_now' }); toast(x.error || 'تم — لو فيه عهد متأخرة أو موافقات هتوصلك'); };
+  if ($('#tgUnlink')) $('#tgUnlink').onclick = async () => { if (!confirm('فصل تنبيهات تليجرام؟')) return; await callNotify({ action: 'tg_unlink' }); loadTelegram(); };
+}
+
 /* ---------- TREASURY + CUSTODY (admin) ---------- */
 async function loadCash() {
   if (!can.admin()) return;
@@ -678,7 +765,7 @@ function custodyRow(c) {
   return `<div class="cus" data-id="${c.id}">
     <div class="top"><b>${esc(c.holder)}</b>${c.status === 'open' ? `<span class="days ${late ? 'late' : ''}">منذ ${d} يوم</span>` : `<span class="days">سُوّيت ${fmtDT(c.closed_at)}</span>`}</div>
     <div class="muted">استلم ${money(c.amount)} ج • ${fmtDT(c.given_at)}${c.note ? ' • ' + esc(c.note) : ''}</div>
-    <div class="top" style="margin-top:4px"><span>صرف ${money(c.spent)}${+c.returned_amount ? ' • رجّع ' + money(c.returned_amount) : ''}</span><b class="${+c.remaining > 0 ? 'amt expense' : ''}">${c.status === 'open' ? 'متبقي معه ' : 'فرق '}${money(c.remaining)}</b></div>
+    <div class="top" style="margin-top:4px"><span>صرف ${money(c.spent)}${+c.pending ? ' <span class="from">(+' + money(c.pending) + ' بانتظار الموافقة)</span>' : ''}${+c.returned_amount ? ' • رجّع ' + money(c.returned_amount) : ''}</span><b class="${+c.remaining > 0 ? 'amt expense' : ''}">${c.status === 'open' ? 'متبقي معه ' : 'فرق '}${money(c.remaining)}</b></div>
     <div class="bar"><i style="width:${pct}%"></i></div></div>`;
 }
 function renderCustodyLists() {
