@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -44,10 +44,35 @@ let custodies = ls.get('custodies', []);
 let alertDays = ls.get('alertDays', 3);
 let kind = 'expense', cat = null, customWhen = false;
 let period = 'this';
+const P = f => !!(me && me.active !== false && (me.is_admin || (me.perms || {})[f]));
 const can = {
   admin: () => !!me?.is_admin,
-  viewAll: () => !!(me?.is_admin || me?.can_view_all),
-  edit: () => !!(me?.is_admin || me?.can_edit)
+  viewAll: () => P('view_all'),
+  approve: () => P('approve'),
+  totals: () => P('view_totals'),
+  treasury: () => P('view_treasury'),
+  custody: () => P('manage_custody'),
+  list: () => P('view_own') || P('view_all') || P('approve') || P('edit_all'),
+  editTx: t => P('edit_all') || P('approve') || (P('edit_own') && t.created_by === me?.id)
+};
+const PERMS = [
+  ['view_own', 'يشوف الحركات اللي سجّلها'],
+  ['view_all', 'يشوف كل الحركات (بتاعة كل الحسابات)'],
+  ['view_totals', 'يشوف الإجماليات ويصدّر Excel'],
+  ['add_income', 'يسجّل وارد'],
+  ['pay_treasury', 'يصرف من الخزنة مباشرة (من غير عهدة)'],
+  ['backdate', 'يغيّر تاريخ الحركة'],
+  ['edit_own', 'يعدّل ويحذف حركاته'],
+  ['edit_all', 'يعدّل ويحذف أي حركة'],
+  ['approve', 'يوافق ويرفض الحركات'],
+  ['auto_approve', 'حركاته تتعتمد تلقائي من غير موافقة'],
+  ['view_treasury', 'يشوف صفحة الخزنة والرصيد'],
+  ['manage_custody', 'يصرف ويسوّي العهد']
+];
+const PRESETS = {
+  'إدخال فقط': ['view_own', 'pay_treasury', 'backdate'],
+  'مندوب بعهدة': ['view_own'],
+  'مشرف': ['view_own', 'view_all', 'view_totals', 'add_income', 'pay_treasury', 'backdate', 'edit_all', 'approve', 'auto_approve']
 };
 
 /* ---------- offline queue + sync ---------- */
@@ -101,36 +126,51 @@ async function loadCustodies() {
   return custodies;
 }
 const openCustodies = () => custodies.filter(c => c.status === 'open');
+const myCustodies = () => openCustodies().filter(c => c.holder_user_id && c.holder_user_id === me?.id);
+const payableCustodies = () => can.custody() ? openCustodies() : myCustodies();
 const custodyName = id => { const c = custodies.find(x => x.id === id); return c ? c.holder : ''; };
 const daysSince = d => Math.floor((Date.now() - new Date(d).getTime()) / 86400000);
 function renderCustodyAlert() {
   const box = $('#custodyAlert'); if (!box) return;
-  const open = openCustodies();
+  const seeAll = can.treasury() || can.custody();
+  const open = seeAll ? openCustodies() : [];
   const late = open.filter(c => daysSince(c.given_at) >= alertDays);
-  try { if (navigator.setAppBadge) { late.length && can.admin() ? navigator.setAppBadge(late.length) : navigator.clearAppBadge(); } } catch {}
-  const pendLine = can.admin() && pendingRows.length ? `<div class="alert" id="pendAlert" style="cursor:pointer"><b>⏳ ${pendingRows.length} حركة بانتظار موافقتك</b>اضغط للمراجعة</div>` : '';
-  if (!can.admin() || !open.length) { box.innerHTML = pendLine; if ($('#pendAlert')) $('#pendAlert').onclick = () => go('list'); return; }
-  const total = open.reduce((s, c) => s + +c.remaining, 0);
-  box.innerHTML = `<div class="alert ${late.length ? 'red' : ''}" id="alertBox">
-    <b>${late.length ? '⚠️ عهد متأخرة لم تُسوَّ' : '💼 عهد مفتوحة'}: ${open.length} — متبقي ${money(total)} ج</b>
-    ${open.map(c => `${esc(c.holder)}: ${money(c.remaining)} ج — منذ ${daysSince(c.given_at)} يوم${daysSince(c.given_at) >= alertDays ? ' ⚠️' : ''}`).join('<br>')}
-  </div>` + pendLine;
-  $('#alertBox').onclick = () => go('cash');
+  const nb = (seeAll ? late.length : 0) + (can.approve() ? pendingRows.length : 0);
+  try { if (navigator.setAppBadge) { nb ? navigator.setAppBadge(nb) : navigator.clearAppBadge(); } } catch {}
+  let html = '';
+  for (const c of myCustodies()) {
+    html += `<div class="card" style="border:2px solid var(--warn)"><b>💼 عهدتك — متبقي معاك ${money(c.remaining)} ج</b>
+      <div class="kpis" style="margin-top:10px"><div class="kpi"><small>استلمت</small><b>${money(c.amount)}</b></div><div class="kpi"><small>صرفت (معتمد)</small><b class="amt expense">${money(c.spent)}</b></div><div class="kpi"><small>بانتظار الموافقة</small><b style="color:var(--warn)">${money(c.pending)}</b></div></div>
+      <div class="muted" style="margin-top:6px">من ${fmtDT(c.given_at)}${c.note ? ' • ' + esc(c.note) : ''}</div></div>`;
+  }
+  if (can.approve() && pendingRows.length) html += `<div class="alert" id="pendAlert" style="cursor:pointer"><b>⏳ ${pendingRows.length} حركة بانتظار موافقتك</b>اضغط للمراجعة</div>`;
+  if (open.length) {
+    const total = open.reduce((s, c) => s + +c.remaining, 0);
+    html += `<div class="alert ${late.length ? 'red' : ''}" id="alertBox" style="cursor:pointer">
+      <b>${late.length ? '⚠️ عهد متأخرة لم تُسوَّ' : '💼 عهد مفتوحة'}: ${open.length} — متبقي ${money(total)} ج</b>
+      ${open.map(c => `${esc(c.holder)}: ${money(c.remaining)} ج — منذ ${daysSince(c.given_at)} يوم${daysSince(c.given_at) >= alertDays ? ' ⚠️' : ''}`).join('<br>')}</div>`;
+  }
+  box.innerHTML = html;
+  if ($('#alertBox')) $('#alertBox').onclick = () => go(can.treasury() ? 'cash' : 'add');
   if ($('#pendAlert')) $('#pendAlert').onclick = () => go('list');
 }
 function renderPayFrom(sel, current) {
-  const open = openCustodies();
-  const opts = [...open];
+  const opts = [...payableCustodies()];
   if (current && !opts.some(c => c.id === current)) { const c = custodies.find(x => x.id === current); if (c) opts.push(c); }
-  sel.innerHTML = '<option value="">الخزنة</option>' + opts.map(c => `<option value="${c.id}">عهدة: ${esc(c.holder)} (متبقي ${money(c.remaining)})</option>`).join('');
-  sel.value = current || '';
-  return opts.length > 0;
+  const tre = P('pay_treasury');
+  sel.innerHTML = (tre ? '<option value="">الخزنة</option>' : '') + opts.map(c => `<option value="${c.id}">${c.holder_user_id === me?.id ? 'عهدتي' : 'عهدة: ' + esc(c.holder)} (متبقي ${money(c.remaining)})</option>`).join('');
+  const mine = myCustodies()[0];
+  sel.value = current !== undefined && current !== null && [...sel.options].some(o => o.value === current) ? current : (mine ? mine.id : (sel.options[0]?.value ?? ''));
+  return sel.options.length;
 }
 function updatePayFrom() {
-  const has = renderPayFrom($('#payFrom'), $('#payFrom').value);
-  $('#payFromBox').classList.toggle('hidden', !(kind === 'expense' && has));
+  const n = renderPayFrom($('#payFrom'), $('#payFrom').dataset.touched ? $('#payFrom').value : null);
+  const exp = kind === 'expense';
+  $('#payFromBox').classList.toggle('hidden', !(exp && n > 0 && (n > 1 || $('#payFrom').value)));
+  const blocked = exp && n === 0;
+  $('#saveBtn').disabled = blocked;
+  $('#noPay').classList.toggle('hidden', !blocked);
 }
-
 async function initLoginScreen() {
   show('login'); $('#loginErr').textContent = '';
   let setup = false;
@@ -234,7 +274,7 @@ async function prepApp() {
   if (navigator.onLine && me) {
     try {
       const { data: { session } } = await sb.auth.getSession();
-      if (session) { await loadProfile(session.user.id); await loadCats(); await loadCustodies(); }
+      if (session) { await loadProfile(session.user.id); await loadCats(); await loadPeople(); await loadCustodies(); }
       if (!me.active) { alert('هذا الحساب موقوف'); return logout(); }
     } catch (e) { console.warn(e); }
   }
@@ -247,12 +287,19 @@ async function startApp() {
 function applyPerms() {
   $('#meName').textContent = me?.full_name || '';
   $('#meUser').textContent = me?.username || '';
-  $('#meRole').textContent = can.admin() ? 'مدير' : can.viewAll() ? 'إدخال + عرض' : 'إدخال فقط';
+  $('#meRole').textContent = can.admin() ? 'مدير' : can.approve() ? 'مشرف' : 'مستخدم';
   $('#adminArea').classList.toggle('hidden', !can.admin());
-  $('#cashTab').classList.toggle('hidden', !can.admin());
+  $('#cashTab').classList.toggle('hidden', !(can.treasury() || can.custody()));
+  $('.tabs [data-v="list"]').classList.toggle('hidden', !can.list());
+  $('#kindSeg [data-k="income"]').classList.toggle('hidden', !P('add_income'));
+  if (!P('add_income') && kind === 'income') { kind = 'expense'; $$('#kindSeg button').forEach(x => x.classList.toggle('on', x.dataset.k === 'expense')); }
+  $('#whenToggle').classList.toggle('hidden', !P('backdate'));
+  $('#kpiBox').classList.toggle('hidden', !can.totals());
+  $('#cashTop').classList.toggle('hidden', !can.treasury());
+  $('#addCustodyBtn').classList.toggle('hidden', !can.custody());
   $('#fUser').classList.toggle('hidden', !can.viewAll());
   if (me) people[me.id] = me.full_name || me.username;
-  $('#exportBtn').classList.toggle('hidden', !can.viewAll());
+  $('#exportBtn').classList.toggle('hidden', !can.totals());
   $('.tabs [data-v="list"]').lastChild.textContent = can.viewAll() ? 'الحركات' : 'حركاتي';
 }
 
@@ -260,7 +307,8 @@ function applyPerms() {
 let view = 'add';
 const titles = { add: 'إضافة حركة', list: 'الحركات والتقارير', cash: 'الخزنة والعُهد', set: 'الإعدادات' };
 function go(v) {
-  if (v === 'cash' && !can.admin()) v = 'add';
+  if (v === 'cash' && !(can.treasury() || can.custody())) v = 'add';
+  if (v === 'list' && !can.list()) v = 'add';
   view = v;
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   ['add', 'list', 'cash', 'set'].forEach(x => $('#v-' + x).classList.toggle('hidden', x !== v));
@@ -297,7 +345,7 @@ function renderCats() {
 }
 let whenTimer;
 function resetForm() {
-  $('#amt').value = ''; $('#note').value = ''; cat = null; customWhen = false; $('#payFrom').value = ''; updatePayFrom();
+  $('#amt').value = ''; $('#note').value = ''; cat = null; customWhen = false; delete $('#payFrom').dataset.touched; updatePayFrom();
   $('#whenInput').classList.add('hidden'); $('#whenToggle').textContent = 'تعديل التاريخ';
   renderCats(); tickWhen();
   clearInterval(whenTimer); whenTimer = setInterval(tickWhen, 20000);
@@ -309,6 +357,7 @@ $('#whenToggle').onclick = () => {
   $('#whenToggle').textContent = customWhen ? 'استخدام الوقت الحالي' : 'تعديل التاريخ';
   if (customWhen) { $('#whenInput').value = toLocalInput(new Date()); $('#whenTxt').textContent = 'تاريخ مخصّص'; } else tickWhen();
 };
+$('#payFrom').onchange = () => { $('#payFrom').dataset.touched = '1'; };
 $('#saveBtn').onclick = () => {
   const amount = parseAmount($('#amt').value);
   if (!amount) { toast('اكتب المبلغ'); $('#amt').focus(); return; }
@@ -317,8 +366,10 @@ $('#saveBtn').onclick = () => {
   if (customWhen) { const v = $('#whenInput').value; if (!v) { toast('اختر التاريخ'); return; } when = new Date(v); }
   const item = { id: uuid(), kind, amount, category: cat, note: $('#note').value.trim() || null, occurred_at: when.toISOString(), created_by: me.id,
     custody_id: kind === 'expense' && $('#payFrom').value ? $('#payFrom').value : null };
+  if (kind === 'expense' && !item.custody_id && !P('pay_treasury')) { toast('مفيش عهدة معاك — كلّم المدير'); return; }
+  if (kind === 'income' && !P('add_income')) { toast('ليس لديك صلاحية تسجيل وارد'); return; }
   setQueue([...queue(), item]);
-  toast(!navigator.onLine ? 'تم الحفظ على الجهاز — سيُرفع عند الاتصال' : can.admin() ? 'تم الحفظ ✓' : 'تم الإرسال ✓ — بانتظار موافقة المدير');
+  toast(!navigator.onLine ? 'تم الحفظ على الجهاز — سيُرفع عند الاتصال' : P('auto_approve') ? 'تم الحفظ ✓' : 'تم الإرسال ✓ — بانتظار موافقة المدير');
   resetForm(); loadRecent(); flush();
 };
 async function loadRecent() {
@@ -348,7 +399,7 @@ function bindRows(box, list) {
   $$('.tx', box).forEach(el => el.onclick = () => {
     const t = list.find(x => x.id === el.dataset.id); if (!t) return;
     if (t._p) return editPending(t);
-    if (can.edit()) editTx(t); else toast('ليس لديك صلاحية التعديل');
+    if (can.editTx(t)) editTx(t); else toast('ليس لديك صلاحية التعديل');
   });
 }
 
@@ -392,8 +443,8 @@ async function loadList() {
     if (fs !== 'all') q = q.eq('status', fs);
     const { data, error } = await q;
     if (!error) rows = data;
-    if (can.viewAll()) await loadPeople();
-    if (can.admin()) loadApprovals();
+    await loadPeople();
+    if (can.approve()) loadApprovals();
   }
   const match = r => new Date(r.occurred_at) >= from && new Date(r.occurred_at) < to && (!fk || r.kind === fk) && (!fc || r.category === fc) && (!fu || r.created_by === fu);
   if (!rows) rows = ls.get('listCache', []).filter(r => match(r) && (fs === 'all' || r.status === fs));
@@ -426,7 +477,7 @@ $('#fText').oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadLi
 /* ---------- approvals (admin) ---------- */
 let pendingRows = [];
 async function loadApprovals() {
-  if (!can.admin() || !navigator.onLine) return;
+  if (!can.approve() || !navigator.onLine) return;
   const { data } = await sb.from('transactions').select('*').eq('deleted', false).eq('status', 'pending').order('created_at').limit(200);
   pendingRows = data || [];
   const b = $('#pendBadge'); b.textContent = pendingRows.length; b.classList.toggle('hidden', !pendingRows.length);
@@ -481,7 +532,7 @@ function readTxForm(s) {
     custody_id: k === 'expense' && $('#ePay', s).value ? $('#ePay', s).value : null };
 }
 function bindKindSeg(s, t) {
-  const has = renderPayFrom($('#ePay', s), t.custody_id);
+  const has = renderPayFrom($('#ePay', s), t.custody_id ?? '');
   const sync = () => $('#ePayBox', s).classList.toggle('hidden', !(has && $('#eKind .on', s).dataset.k === 'expense'));
   $$('#eKind button', s).forEach(b => b.onclick = () => { $$('#eKind button', s).forEach(x => x.classList.toggle('on', x === b)); sync(); });
   sync();
@@ -490,7 +541,7 @@ function editTx(t) {
   const s = sheet(`<h3>تعديل حركة</h3>${txForm(t)}
     <p class="muted">أضيفت بواسطة ${esc(people[t.created_by] || (t.created_by === me.id ? me.full_name : '—'))} في ${fmtDT(t.created_at)}${t.updated_at ? '<br>آخر تعديل: ' + fmtDT(t.updated_at) : ''}</p>
     ${t.status === 'pending' ? '<p class="st pending">⏳ بانتظار الموافقة</p>' : t.status === 'rejected' ? '<p class="st rejected">✗ مرفوضة' + (t.reject_reason ? ': ' + esc(t.reject_reason) : '') + '</p>' : t.approved_by && people[t.approved_by] ? '<p class="muted">✓ اعتمدها ' + esc(people[t.approved_by]) + ' ' + fmtDT(t.approved_at) + '</p>' : ''}
-    ${can.admin() && t.status !== 'approved' ? '<div class="apv"><button class="ok" id="eAp">✓ موافقة</button>' + (t.status === 'pending' ? '<button class="no" id="eRj">✗ رفض</button>' : '') + '</div>' : ''}
+    ${can.approve() && t.status !== 'approved' ? '<div class="apv"><button class="ok" id="eAp">✓ موافقة</button>' + (t.status === 'pending' ? '<button class="no" id="eRj">✗ رفض</button>' : '') + '</div>' : ''}
     <button class="btn" id="eSave">حفظ التعديل</button>
     ${can.admin() ? '<button class="btn sec" id="eHist">سجل تعديلات هذه الحركة</button><div id="eHistBox"></div>' : ''}
     <button class="btn red" id="eDel">حذف الحركة</button>
@@ -504,7 +555,7 @@ function editTx(t) {
     const v = readTxForm(s); if (!v) return;
     const { error } = await sb.from('transactions').update(v).eq('id', t.id);
     if (error) return toast('خطأ: ' + error.message);
-    toast(can.admin() ? 'تم التعديل ✓' : 'تم التعديل — بانتظار موافقة المدير'); closeSheet(); await loadCustodies(); refreshCurrent();
+    toast(can.approve() || P('auto_approve') ? 'تم التعديل ✓' : 'تم التعديل — بانتظار موافقة المدير'); closeSheet(); await loadCustodies(); refreshCurrent();
   };
   $('#eDel', s).onclick = async () => {
     if (!navigator.onLine) return toast('الحذف يحتاج اتصال بالإنترنت');
@@ -632,15 +683,25 @@ async function loadUsers() {
   usersCache = r.users;
   $('#usersList').innerHTML = usersCache.map(u => `<div class="list-item" data-id="${u.id}" style="cursor:pointer">
     <div><b>${esc(u.full_name)}</b><div class="muted" style="direction:ltr;text-align:right">${esc(u.username)}</div></div>
-    <div>${u.is_admin ? '<span class="tag">مدير</span>' : ''}${!u.is_admin && u.can_view_all ? '<span class="tag">عرض الكل</span>' : ''}${!u.is_admin && u.can_edit ? '<span class="tag">تعديل</span>' : ''}${!u.is_admin && !u.can_view_all && !u.can_edit ? '<span class="tag">إدخال فقط</span>' : ''}${!u.active ? '<span class="tag" style="background:var(--exp);color:#fff">موقوف</span>' : ''}</div></div>`).join('');
+    <div>${permSummary(u)}${!u.active ? '<span class="tag" style="background:var(--exp);color:#fff">موقوف</span>' : ''}</div></div>`).join('');
   $$('#usersList .list-item').forEach(el => el.onclick = () => userSheet(usersCache.find(u => u.id === el.dataset.id)));
 }
 function permsHtml(u) {
-  const sw = (id, label, on) => `<label class="switch"><span>${label}</span><input type="checkbox" id="${id}" ${on ? 'checked' : ''}></label>`;
-  return sw('uAdmin', 'مدير (كل الصلاحيات + إدارة المستخدمين)', u.is_admin) +
-    sw('uView', 'عرض كل الحركات والتقارير والتصدير', u.can_view_all) +
-    sw('uEdit', 'تعديل وحذف الحركات', u.can_edit);
+  const pr = u.perms || Object.fromEntries(PRESETS['إدخال فقط'].map(k => [k, true]));
+  return `<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${Object.keys(PRESETS).map(n => `<button type="button" class="chip" data-preset="${n}">${n}</button>`).join('')}</div>
+    <label class="switch"><span><b>مدير كامل</b> (كل الصلاحيات + المستخدمين والإعدادات)</span><input type="checkbox" id="uAdmin" ${u.is_admin ? 'checked' : ''}></label>
+    <div id="permList">${PERMS.map(([k, l]) => `<label class="switch"><span>${l}</span><input type="checkbox" data-perm="${k}" ${pr[k] ? 'checked' : ''}></label>`).join('')}</div>`;
 }
+function bindPerms(s) {
+  const sync = () => $$('[data-perm]', s).forEach(i => { i.disabled = $('#uAdmin', s).checked; });
+  $('#uAdmin', s).onchange = sync; sync();
+  $$('[data-preset]', s).forEach(b => b.onclick = () => {
+    const on = PRESETS[b.dataset.preset]; $('#uAdmin', s).checked = false;
+    $$('[data-perm]', s).forEach(i => i.checked = on.includes(i.dataset.perm)); sync();
+  });
+}
+const readPerms = s => Object.fromEntries($$('[data-perm]', s).map(i => [i.dataset.perm, i.checked]));
+const permSummary = u => u.is_admin ? '<span class="tag">مدير</span>' : `<span class="tag">${PERMS.filter(([k]) => (u.perms || {})[k]).length} صلاحية</span>${(u.perms || {}).approve ? '<span class="tag">موافقات</span>' : ''}`;
 function userSheet(u) {
   const s = sheet(`<h3>${esc(u.full_name)}</h3><p class="muted" style="direction:ltr;text-align:right">${esc(u.username)}</p>
     <label class="f">الاسم</label><input class="in" id="uName" value="${esc(u.full_name)}">
@@ -651,9 +712,10 @@ function userSheet(u) {
     <div class="row"><input class="in" id="uPass" type="text" placeholder="كلمة مرور جديدة" style="direction:ltr" autocomplete="off"><button class="btn sec sm" id="uPassBtn">تعيين</button></div>
     <button class="btn sec" id="uClose">إغلاق</button>`);
   $('#uClose', s).onclick = closeSheet;
+  bindPerms(s);
   $('#uSave', s).onclick = async () => {
     const r = await callAdmin({ action: 'update', id: u.id, full_name: $('#uName', s).value.trim() || u.username,
-      is_admin: $('#uAdmin', s).checked, can_view_all: $('#uView', s).checked, can_edit: $('#uEdit', s).checked, active: $('#uActive', s).checked });
+      is_admin: $('#uAdmin', s).checked, perms: readPerms(s), active: $('#uActive', s).checked });
     if (r.error) return toast(r.error);
     toast('تم الحفظ ✓'); closeSheet(); loadUsers();
     if (u.id === me.id) { await loadProfile(me.id); applyPerms(); }
@@ -668,12 +730,13 @@ $('#addUserBtn').onclick = () => {
     <label class="f">الاسم</label><input class="in" id="nName">
     <label class="f">اسم المستخدم (إنجليزي صغير بدون مسافات)</label><input class="in" id="nUser" autocapitalize="none" autocomplete="off" style="direction:ltr">
     <label class="f">كلمة المرور</label><input class="in" id="nPass" type="text" autocomplete="off" style="direction:ltr">
-    <div class="sec-title">الصلاحيات (الافتراضي: إدخال فقط)</div>${permsHtml({})}
+    <div class="sec-title">الصلاحيات</div>${permsHtml({})}
     <button class="btn" id="nSave">إضافة</button><button class="btn sec" id="nClose">إلغاء</button>`);
   $('#nClose', s).onclick = closeSheet;
+  bindPerms(s);
   $('#nSave', s).onclick = async () => {
     const r = await callAdmin({ action: 'create', full_name: $('#nName', s).value.trim(), username: $('#nUser', s).value.trim().toLowerCase(), password: $('#nPass', s).value,
-      is_admin: $('#uAdmin', s).checked, can_view_all: $('#uView', s).checked, can_edit: $('#uEdit', s).checked });
+      is_admin: $('#uAdmin', s).checked, perms: readPerms(s) });
     if (r.error) return toast(r.error);
     toast('تمت إضافة المستخدم ✓'); closeSheet(); loadUsers();
   };
@@ -734,7 +797,7 @@ async function loadTelegram() {
 
 /* ---------- TREASURY + CUSTODY (admin) ---------- */
 async function loadCash() {
-  if (!can.admin()) return;
+  if (!(can.treasury() || can.custody())) return;
   const cached = ls.get('cash', null);
   const paint = c => {
     if (!c) return;
@@ -746,6 +809,8 @@ async function loadCash() {
   paint(cached && { ...cached, _offline: true });
   renderCustodyLists();
   if (!navigator.onLine) return;
+  await loadPeople();
+  if (!can.treasury()) { await loadCustodies(); renderCustodyLists(); return; }
   const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1);
   $('#monthTitle').textContent = 'شهر ' + m0.toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
   const [{ data: all, error }, { data: open }, { data: mt }] = await Promise.all([
@@ -779,21 +844,31 @@ $('#toggleClosed').onclick = () => {
   $('#toggleClosed').textContent = h ? 'عرض العهد المُسوّاة' : 'إخفاء العهد المُسوّاة';
 };
 function custodyForm(c = {}) {
-  const holders = [...new Set(custodies.map(x => x.holder))];
-  return `<label class="f">اسم الفرد</label><input class="in" id="cHolder" list="holdersDl" value="${esc(c.holder || '')}" placeholder="مثال: محمد — مشتريات">
-    <datalist id="holdersDl">${holders.map(h => `<option value="${esc(h)}">`).join('')}</datalist>
+  const users = Object.entries(people).sort((a, b) => (a[0] === me?.id) - (b[0] === me?.id));
+  const isUser = c.holder_user_id || (!c.id && users.length);
+  return `<label class="f">المستلم</label>
+    <select class="in" id="cUser">${users.map(([id, n]) => `<option value="${id}" ${c.holder_user_id === id ? 'selected' : ''}>👤 ${esc(n)} (حساب في التطبيق)</option>`).join('')}
+      <option value="" ${!isUser ? 'selected' : ''}>شخص آخر (بدون حساب)…</option></select>
+    <p class="muted" id="cUserNote" style="margin:6px 0 0">لما المستلم يسجّل مصروفات من حسابه، هتتخصم من العهدة دي تلقائيًا.</p>
+    <div id="cHolderBox"><label class="f">اسم الفرد</label><input class="in" id="cHolder" value="${esc(c.holder_user_id ? '' : (c.holder || ''))}" placeholder="مثال: محمد — مشتريات"></div>
     <label class="f">المبلغ</label><input class="in amount" id="cAmt" inputmode="decimal" value="${c.amount || ''}" placeholder="0">
     <label class="f">التاريخ والوقت</label><input class="in" id="cWhen" type="datetime-local" value="${toLocalInput(c.given_at ? new Date(c.given_at) : new Date())}">
     <label class="f">ملاحظة (اختياري)</label><input class="in" id="cNote" value="${esc(c.note || '')}" placeholder="مثال: شراء قطع غيار من التوفيقية">`;
 }
+function bindCustodyForm(s) {
+  const sync = () => { const u = !!$('#cUser', s).value; $('#cHolderBox', s).classList.toggle('hidden', u); $('#cUserNote', s).classList.toggle('hidden', !u); };
+  $('#cUser', s).onchange = sync; sync();
+}
 function readCustodyForm(s) {
-  const holder = $('#cHolder', s).value.trim(), amount = parseAmount($('#cAmt', s).value);
+  const uid = $('#cUser', s).value || null;
+  const holder = uid ? people[uid] : $('#cHolder', s).value.trim(), amount = parseAmount($('#cAmt', s).value);
   if (!holder) { toast('اكتب اسم الفرد'); return null; }
   if (!amount) { toast('اكتب المبلغ'); return null; }
-  return { holder, amount, given_at: new Date($('#cWhen', s).value).toISOString(), note: $('#cNote', s).value.trim() || null };
+  return { holder, holder_user_id: uid, amount, given_at: new Date($('#cWhen', s).value).toISOString(), note: $('#cNote', s).value.trim() || null };
 }
 $('#addCustodyBtn').onclick = () => {
   const s = sheet(`<h3>صرف عهدة لفرد</h3>${custodyForm()}<button class="btn" id="cSave">حفظ العهدة</button><button class="btn sec" id="cClose">إلغاء</button>`);
+  bindCustodyForm(s);
   $('#cClose', s).onclick = closeSheet;
   $('#cSave', s).onclick = async () => {
     if (!navigator.onLine) return toast('تسجيل العهدة يحتاج اتصال بالإنترنت');
@@ -808,13 +883,12 @@ async function custodySheet(c) {
     <div class="kpis"><div class="kpi"><small>استلم</small><b>${money(c.amount)}</b></div><div class="kpi"><small>صرف</small><b class="amt expense">${money(c.spent)}</b></div><div class="kpi"><small>${c.status === 'open' ? 'متبقي' : 'فرق'}</small><b>${money(c.remaining)}</b></div></div>
     <p class="muted">${fmtDT(c.given_at)}${c.note ? ' • ' + esc(c.note) : ''}${c.status === 'closed' ? '<br>سُوّيت ' + fmtDT(c.closed_at) + ' • رجّع للخزنة ' + money(c.returned_amount) + (c.close_note ? ' • ' + esc(c.close_note) : '') : ''}</p>
     <div class="sec-title">المصروفات المدفوعة من العهدة</div><div id="cTx" class="muted">جارٍ التحميل…</div>
-    ${c.status === 'open' ? `<div class="sec-title">تسوية العهدة</div>
+    ${!can.custody() ? '' : c.status === 'open' ? `<div class="sec-title">تسوية العهدة</div>
       <label class="f">المبلغ المرتجع للخزنة</label><input class="in amount" id="cRet" inputmode="decimal" value="${Math.max(0, +c.remaining)}">
       <label class="f">ملاحظة التسوية (اختياري)</label><input class="in" id="cCloseNote">
       <p class="muted" id="cDiff"></p>
       <button class="btn" id="cSettle">تسوية وإغلاق العهدة</button>` : `<button class="btn sec" id="cReopen">إعادة فتح العهدة</button>`}
-    <button class="btn sec" id="cEdit">تعديل بيانات العهدة</button>
-    <button class="btn red" id="cDel">حذف العهدة</button>
+    ${can.custody() ? '<button class="btn sec" id="cEdit">تعديل بيانات العهدة</button><button class="btn red" id="cDel">حذف العهدة</button>' : ''}
     <button class="btn sec" id="cX">إغلاق</button>`);
   $('#cX', s).onclick = closeSheet;
   const { data: txs } = await sb.from('transactions').select('*').eq('custody_id', c.id).eq('deleted', false).order('occurred_at');
@@ -835,8 +909,9 @@ async function custodySheet(c) {
     const { error } = await sb.from('custodies').update({ status: 'open', returned_amount: 0, closed_at: null }).eq('id', c.id);
     if (error) return toast(error.message); toast('تمت إعادة الفتح'); closeSheet(); loadCash();
   };
-  $('#cEdit', s).onclick = () => {
+  if ($('#cEdit', s)) $('#cEdit', s).onclick = () => {
     const s2 = sheet(`<h3>تعديل العهدة</h3>${custodyForm(c)}<button class="btn" id="cSave">حفظ</button><button class="btn sec" id="cClose">إلغاء</button>`);
+    bindCustodyForm(s2);
     $('#cClose', s2).onclick = closeSheet;
     $('#cSave', s2).onclick = async () => {
       const v = readCustodyForm(s2); if (!v) return;
@@ -844,7 +919,7 @@ async function custodySheet(c) {
       if (error) return toast(error.message); toast('تم التعديل ✓'); closeSheet(); loadCash();
     };
   };
-  $('#cDel', s).onclick = async () => {
+  if ($('#cDel', s)) $('#cDel', s).onclick = async () => {
     if ((txs || []).length) return toast('لا يمكن حذف عهدة عليها مصروفات — عدّل المصروفات أولًا');
     if (!confirm('حذف هذه العهدة؟')) return;
     const { error } = await sb.from('custodies').update({ deleted: true }).eq('id', c.id);

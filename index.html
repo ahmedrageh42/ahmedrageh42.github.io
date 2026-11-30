@@ -177,6 +177,7 @@ nav.tabs button{position:relative}
           <button class="linkbtn" id="whenToggle" type="button">تعديل التاريخ</button>
         </div>
         <input class="in hidden" id="whenInput" type="datetime-local" style="margin-top:8px">
+        <p class="err hidden" id="noPay">مفيش عهدة معاك دلوقتي — كلّم المدير يصرفلك عهدة علشان تسجّل مصروفات.</p>
         <button class="btn" id="saveBtn">حفظ</button>
       </div>
       <div class="card" id="recentCard">
@@ -207,7 +208,7 @@ nav.tabs button{position:relative}
           <select class="in" id="fKind"><option value="">الكل</option><option value="expense">مصروفات فقط</option><option value="income">وارد فقط</option></select>
           <select class="in" id="fCat"><option value="">كل البنود</option></select>
         </div>
-        <div class="kpis" style="margin-top:12px">
+        <div class="kpis" id="kpiBox" style="margin-top:12px">
           <div class="kpi"><small>وارد</small><b class="amt income" id="kInc">0</b></div>
           <div class="kpi"><small>منصرف</small><b class="amt expense" id="kExp">0</b></div>
           <div class="kpi"><small>الصافي</small><b id="kNet">0</b></div>
@@ -220,6 +221,7 @@ nav.tabs button{position:relative}
 
     <!-- TREASURY (admin) -->
     <section id="v-cash" class="hidden">
+      <div id="cashTop">
       <div class="card cash-hero">
         <small>النقدية الموجودة في الخزنة الآن</small>
         <b id="cashNow">—</b>
@@ -236,6 +238,7 @@ nav.tabs button{position:relative}
         <div class="list-item"><span>رصيد أول الشهر</span><b id="mOpen">—</b></div>
         <div class="list-item"><span>وارد الشهر</span><b class="amt income" id="mInc">—</b></div>
         <div class="list-item"><span>مصروفات الشهر</span><b class="amt expense" id="mExp">—</b></div>
+      </div>
       </div>
       <div class="sec-title">العُهد مع أفراد المشتريات</div>
       <div class="card">
