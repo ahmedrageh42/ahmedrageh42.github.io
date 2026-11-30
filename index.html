@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3b66">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="حسابات المركبات">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>حسابات المركبات</title>
+<style>
+:root{
+  --bg:#f3f5f8; --card:#fff; --ink:#15202b; --muted:#6b7785; --line:#e3e7ec;
+  --brand:#0f3b66; --brand2:#1d5fa0; --exp:#c0392b; --inc:#1e8e4e; --warn:#b7791f;
+  --r:14px; --safe-b:env(safe-area-inset-bottom); --safe-t:env(safe-area-inset-top);
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#0e141b;--card:#18212b;--ink:#e8edf2;--muted:#93a0ad;--line:#26313d;--brand:#5aa2e6;--brand2:#7db6ee;--exp:#ff7a6b;--inc:#4fd18b}
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Arabic","Segoe UI",Tahoma,sans-serif;font-size:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+header.top{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;padding:calc(var(--safe-t) + 10px) 16px 12px;display:flex;align-items:center;gap:10px}
+header.top h1{font-size:18px;margin:0;flex:1}
+.sync{font-size:12px;background:rgba(255,255,255,.18);padding:4px 10px;border-radius:20px;white-space:nowrap}
+.sync.off{background:#b7791f}
+main{max-width:720px;margin:0 auto;padding:14px 14px calc(90px + var(--safe-b))}
+.card{background:var(--card);border-radius:var(--r);padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.seg{display:flex;background:var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button{white-space:nowrap;font-size:15px;flex:1;border:0;background:transparent;padding:10px;border-radius:10px;font-weight:600;color:var(--muted)}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.seg button.on.exp{color:var(--exp)} .seg button.on.inc{color:var(--inc)}
+label.f{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}
+input.in,select.in,textarea.in{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);outline:none}
+input.in:focus,textarea.in:focus,select.in:focus{border-color:var(--brand2)}
+input.amount{font-size:34px;font-weight:700;text-align:center;letter-spacing:.5px;direction:ltr}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--bg);padding:8px 12px;border-radius:20px;font-size:14px}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font-weight:700;background:var(--brand);color:#fff;margin-top:14px}
+.btn.sec{background:var(--line);color:var(--ink)} .btn.red{background:var(--exp)} .btn.sm{display:inline-block;width:auto;padding:8px 14px;margin:0;font-size:14px}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{flex:1}
+.linkbtn{background:none;border:0;color:var(--brand2);padding:0;font-size:14px}
+.when{font-size:14px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:var(--safe-b);z-index:6}
+nav.tabs button{flex:1;border:0;background:none;padding:10px 0 8px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px}
+nav.tabs button.on{color:var(--brand)}
+nav.tabs svg{width:24px;height:24px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{background:var(--bg);border-radius:12px;padding:10px;text-align:center}
+.kpi b{display:block;font-size:17px;margin-top:4px;direction:ltr}
+.kpi small{color:var(--muted);font-size:12px}
+.bal{display:flex;justify-content:space-between;align-items:center}
+.bal b{font-size:24px;direction:ltr}
+.day{font-size:13px;color:var(--muted);margin:16px 4px 6px;display:flex;justify-content:space-between}
+.tx{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.tx:last-child{border-bottom:0}
+.tx .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:800;flex:none}
+.tx .ic.expense{background:rgba(192,57,43,.12);color:var(--exp)} .tx .ic.income{background:rgba(30,142,78,.12);color:var(--inc)}
+.tx .mid{flex:1;min-width:0}
+.tx .mid div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx .mid small{color:var(--muted);font-size:12px}
+.tx .amt{font-weight:700;direction:ltr;white-space:nowrap}
+.amt.expense{color:var(--exp)} .amt.income{color:var(--inc)}
+.pend{font-size:11px;color:var(--warn)}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + var(--safe-b))}
+.sheet h3{margin:4px 0 8px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--safe-b));background:#15202b;color:#fff;padding:10px 18px;border-radius:24px;z-index:30;font-size:14px;max-width:90%;text-align:center}
+.screen-center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.screen-center .card{width:100%;max-width:380px}
+.logo{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 10px}
+.center{text-align:center}
+.muted{color:var(--muted);font-size:13px}
+.err{color:var(--exp);font-size:14px;margin-top:10px;min-height:18px}
+.list-item{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);gap:10px}
+.list-item:last-child{border-bottom:0}
+.tag{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--line);margin-inline-start:4px}
+.switch{display:flex;justify-content:space-between;align-items:center;padding:10px 0}
+.switch input{width:22px;height:22px}
+.sec-title{font-size:13px;color:var(--muted);margin:18px 4px 8px;font-weight:600}
+.audit{font-size:13px;padding:8px 0;border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body>
+
+<!-- Lock screen (Face ID) -->
+<div id="lock" class="screen-center hidden">
+  <div class="card center">
+    <img class="logo" src="icon-192.png" alt="">
+    <h2>حسابات المركبات</h2>
+    <p class="muted">التطبيق مقفل</p>
+    <button class="btn" id="unlockBtn">فتح بالبصمة / Face ID</button>
+    <button class="btn sec" id="lockLogout">الدخول بكلمة المرور</button>
+  </div>
+</div>
+
+<!-- Login -->
+<div id="login" class="screen-center hidden">
+  <form class="card" id="loginForm" autocomplete="on">
+    <img class="logo" src="icon-192.png" alt="">
+    <h2 class="center" style="margin:0 0 4px">حسابات المركبات</h2>
+    <p class="muted center" id="loginSub">تسجيل الدخول</p>
+    <div id="setupFields" class="hidden">
+      <label class="f">كود الإعداد (لأول مرة فقط)</label>
+      <input class="in" id="setupCode" autocomplete="off" style="direction:ltr;text-transform:uppercase">
+      <label class="f">الاسم</label>
+      <input class="in" id="setupName" placeholder="مثال: أحمد رجيح">
+    </div>
+    <label class="f">اسم المستخدم</label>
+    <input class="in" id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" style="direction:ltr" required>
+    <label class="f">كلمة المرور</label>
+    <input class="in" id="lgPass" name="password" type="password" autocomplete="current-password" style="direction:ltr" required>
+    <button class="btn" id="loginBtn" type="submit">دخول</button>
+    <div class="err" id="loginErr"></div>
+  </form>
+</div>
+
+<!-- App -->
+<div id="app" class="hidden">
+  <header class="top">
+    <h1 id="title">إضافة حركة</h1>
+    <span class="sync" id="syncBadge">متصل</span>
+  </header>
+  <main>
+    <!-- ADD -->
+    <section id="v-add">
+      <div class="card">
+        <div class="seg" id="kindSeg">
+          <button type="button" data-k="expense" class="on exp">مصروف</button>
+          <button type="button" data-k="income" class="inc">وارد</button>
+        </div>
+        <label class="f">المبلغ (جنيه)</label>
+        <input class="in amount" id="amt" inputmode="decimal" placeholder="0" autocomplete="off">
+        <label class="f">البند</label>
+        <div class="chips" id="catChips"></div>
+        <label class="f">البيان / سبب الصرف</label>
+        <textarea class="in" id="note" rows="2" placeholder="مثال: تغيير زيت وفلتر — ميكروباص 1234"></textarea>
+        <div class="when">
+          <span id="whenTxt">الآن</span>
+          <button class="linkbtn" id="whenToggle" type="button">تعديل التاريخ</button>
+        </div>
+        <input class="in hidden" id="whenInput" type="datetime-local" style="margin-top:8px">
+        <button class="btn" id="saveBtn">حفظ</button>
+      </div>
+      <div class="card" id="recentCard">
+        <div class="row" style="justify-content:space-between"><b>آخر ما سجّلته</b></div>
+        <div id="recentList"></div>
+      </div>
+    </section>
+
+    <!-- LIST / REPORTS -->
+    <section id="v-list" class="hidden">
+      <div class="card" id="balCard">
+        <div class="bal"><span>الرصيد الحالي (العهدة)</span><b id="balAll">—</b></div>
+      </div>
+      <div class="card">
+        <div class="seg" id="periodSeg">
+          <button data-p="this" class="on">الشهر الحالي</button>
+          <button data-p="last">الشهر الماضي</button>
+          <button data-p="custom">فترة محددة</button>
+        </div>
+        <div class="row hidden" id="customRange" style="margin-top:10px">
+          <div><label class="f">من</label><input class="in" type="date" id="dFrom"></div>
+          <div><label class="f">إلى</label><input class="in" type="date" id="dTo"></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <select class="in" id="fKind"><option value="">الكل</option><option value="expense">مصروفات فقط</option><option value="income">وارد فقط</option></select>
+          <select class="in" id="fCat"><option value="">كل البنود</option></select>
+        </div>
+        <div class="kpis" style="margin-top:12px">
+          <div class="kpi"><small>وارد</small><b class="amt income" id="kInc">0</b></div>
+          <div class="kpi"><small>منصرف</small><b class="amt expense" id="kExp">0</b></div>
+          <div class="kpi"><small>الصافي</small><b id="kNet">0</b></div>
+        </div>
+        <button class="btn sec" id="exportBtn">تصدير Excel للفترة</button>
+      </div>
+      <div id="txList"></div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="v-set" class="hidden">
+      <div class="card">
+        <div class="list-item"><div><b id="meName"></b><div class="muted" id="meUser"></div></div><span id="meRole" class="tag"></span></div>
+        <div class="switch"><span>القفل بالبصمة / Face ID</span><input type="checkbox" id="bioToggle"></div>
+        <p class="muted" id="bioNote" style="margin:0"></p>
+        <button class="btn sec" id="chPassBtn">تغيير كلمة المرور</button>
+        <button class="btn sec" id="syncNowBtn">مزامنة الآن</button>
+      </div>
+      <div id="adminArea" class="hidden">
+        <div class="sec-title">المستخدمون والصلاحيات</div>
+        <div class="card"><div id="usersList"></div><button class="btn" id="addUserBtn">+ إضافة مستخدم</button></div>
+        <div class="sec-title">البنود</div>
+        <div class="card"><div id="catsList"></div><button class="btn sec" id="addCatBtn">+ إضافة بند</button></div>
+        <div class="sec-title">سجل التعديلات</div>
+        <div class="card"><button class="btn sec" id="auditBtn" style="margin:0">عرض آخر التعديلات</button><div id="auditList"></div></div>
+      </div>
+      <button class="btn red" id="logoutBtn">تسجيل الخروج</button>
+      <p class="muted center" style="margin-top:14px">الإصدار <span id="ver"></span></p>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button data-v="add" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>إضافة</button>
+    <button data-v="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>الحركات</button>
+    <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>الإعدادات</button>
+  </nav>
+</div>
+
+<div id="sheetHost"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
