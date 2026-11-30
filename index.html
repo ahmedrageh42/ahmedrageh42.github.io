@@ -167,6 +167,9 @@ nav.tabs button{position:relative}
         <input class="in amount" id="amt" inputmode="decimal" placeholder="0" autocomplete="off">
         <label class="f">البند</label>
         <div class="chips" id="catChips"></div>
+        <label class="f">🚗 رقم السيارة (اختياري)</label>
+        <input class="in" id="vehicle" list="vehDl" autocomplete="off" placeholder="مثال: ن ط ر 1234">
+        <datalist id="vehDl"></datalist>
         <div id="payFromBox" class="hidden">
           <label class="f">الدفع من</label>
           <select class="in" id="payFrom"></select>
@@ -182,7 +185,7 @@ nav.tabs button{position:relative}
         <button class="btn" id="saveBtn">حفظ</button>
       </div>
       <div class="card" id="recentCard">
-        <div class="row" style="justify-content:space-between"><b>آخر ما سجّلته هذا الشهر</b></div>
+        <div class="row" style="justify-content:space-between"><b id="recentTitle">آخر ما سجّلته هذا الشهر</b></div>
         <div id="recentList"></div>
       </div>
     </section>
@@ -201,6 +204,7 @@ nav.tabs button{position:relative}
           <div><label class="f">إلى</label><input class="in" type="date" id="dTo"></div>
         </div>
         <input class="in" id="fText" type="search" placeholder="🔍 بحث في البيان أو البند…" style="margin-top:10px">
+        <input class="in" id="fVeh" type="search" list="vehDl" placeholder="🚗 رقم السيارة…" style="margin-top:10px" autocomplete="off">
         <div class="row" style="margin-top:10px">
           <select class="in" id="fUser"><option value="">كل الحسابات</option></select>
           <select class="in" id="fStatus"><option value="approved">المعتمدة</option><option value="pending">بانتظار الموافقة</option><option value="rejected">المرفوضة</option><option value="all">كل الحالات</option></select>

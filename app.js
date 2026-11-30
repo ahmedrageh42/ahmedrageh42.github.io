@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -17,6 +17,8 @@ const ls = {
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
   del: k => localStorage.removeItem(k)
 };
+const normVeh = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
+const vehKey = v => normVeh(v).replace(/\s/g, '').toLowerCase();
 const money = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const pad = n => String(n).padStart(2, '0');
 const toLocalInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -52,11 +54,13 @@ const can = {
   totals: () => P('view_totals'),
   treasury: () => P('view_treasury'),
   custody: () => P('manage_custody'),
-  list: () => P('view_own') || P('view_all') || P('approve') || P('edit_all'),
+  list: () => P('view_own') || P('view_own_approved') || P('view_all') || P('approve') || P('edit_all'),
+  pendingOnly: () => !(P('view_own_approved') || P('view_all') || P('approve') || P('edit_all')),
   editTx: t => P('edit_all') || P('approve') || (P('edit_own') && t.created_by === me?.id)
 };
 const PERMS = [
-  ['view_own', 'يشوف الحركات اللي سجّلها'],
+  ['view_own', 'يشوف حركاته اللي لسه مستنية الموافقة'],
+  ['view_own_approved', 'يشوف حركاته بعد ما تتعتمد'],
   ['view_all', 'يشوف كل الحركات (بتاعة كل الحسابات)'],
   ['view_totals', 'يشوف الإجماليات ويصدّر Excel'],
   ['add_income', 'يسجّل وارد'],
@@ -293,11 +297,11 @@ async function prepApp() {
       if (session) {
         const { error: ue } = await sb.auth.getUser();
         if (ue && (ue.status === 401 || ue.status === 403 || /session/i.test(ue.message))) { sessionExpired(); return false; }
-        await loadProfile(session.user.id); await loadCats(); await loadPeople(); await loadCustodies(); }
+        await loadProfile(session.user.id); await loadCats(); await loadPeople(); await loadCustodies(); loadVehicles(); }
       if (!me.active) { alert('هذا الحساب موقوف'); return logout(); }
     } catch (e) { console.warn(e); }
   }
-  applyPerms(); renderCats(); updateBadge(); updatePayFrom(); renderCustodyAlert();
+  applyPerms(); renderCats(); renderVehicles(); updateBadge(); updatePayFrom(); renderCustodyAlert();
 }
 async function startApp() {
   if (await prepApp() === false) return;
@@ -317,6 +321,7 @@ function applyPerms() {
   $('#cashTop').classList.toggle('hidden', !can.treasury());
   $('#addCustodyBtn').classList.toggle('hidden', !can.custody());
   $('#fUser').classList.toggle('hidden', !can.viewAll());
+  if (can.pendingOnly()) { $('#fStatus').value = 'all'; $('#fStatus').classList.add('hidden'); } else $('#fStatus').classList.remove('hidden');
   if (me) people[me.id] = me.full_name || me.username;
   $('#exportBtn').classList.toggle('hidden', !can.totals());
   $('.tabs [data-v="list"]').lastChild.textContent = can.viewAll() ? 'الحركات' : 'حركاتي';
@@ -364,7 +369,7 @@ function renderCats() {
 }
 let whenTimer;
 function resetForm() {
-  $('#amt').value = ''; $('#note').value = ''; cat = null; customWhen = false; delete $('#payFrom').dataset.touched; updatePayFrom();
+  $('#amt').value = ''; $('#note').value = ''; $('#vehicle').value = ''; cat = null; customWhen = false; delete $('#payFrom').dataset.touched; updatePayFrom();
   $('#whenInput').classList.add('hidden'); $('#whenToggle').textContent = 'تعديل التاريخ';
   renderCats(); tickWhen();
   clearInterval(whenTimer); whenTimer = setInterval(tickWhen, 20000);
@@ -383,12 +388,13 @@ $('#saveBtn').onclick = () => {
   if (!cat) { toast('اختر البند'); return; }
   let when = new Date();
   if (customWhen) { const v = $('#whenInput').value; if (!v) { toast('اختر التاريخ'); return; } when = new Date(v); }
-  const item = { id: uuid(), kind, amount, category: cat, note: $('#note').value.trim() || null, occurred_at: when.toISOString(), created_by: me.id,
+  const item = { id: uuid(), kind, amount, category: cat, note: $('#note').value.trim() || null, vehicle: normVeh($('#vehicle').value) || null, occurred_at: when.toISOString(), created_by: me.id,
     custody_id: kind === 'expense' && $('#payFrom').value ? $('#payFrom').value : null };
   if (kind === 'expense' && !item.custody_id && !P('pay_treasury')) { toast('مفيش عهدة معاك — كلّم المدير'); return; }
   if (kind === 'income' && !P('add_income')) { toast('ليس لديك صلاحية تسجيل وارد'); return; }
   setQueue([...queue(), item]);
   toast(!navigator.onLine ? 'تم الحفظ على الجهاز — سيُرفع عند الاتصال' : P('auto_approve') ? 'تم الحفظ ✓' : 'تم الإرسال ✓ — بانتظار موافقة المدير');
+  if (item.vehicle && !vehicles.includes(item.vehicle)) { vehicles.unshift(item.vehicle); ls.set('vehicles', vehicles); renderVehicles(); }
   resetForm(); loadRecent(); flush();
 };
 async function loadRecent() {
@@ -396,11 +402,15 @@ async function loadRecent() {
   let rows = ls.get('recent', []);
   if (navigator.onLine) {
     const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
-    const { data } = await sb.from('transactions').select('*').eq('created_by', me.id).eq('deleted', false).gte('occurred_at', m0.toISOString()).order('created_at', { ascending: false }).limit(5);
+    let q = sb.from('transactions').select('*').eq('created_by', me.id).eq('deleted', false);
+    if (!can.pendingOnly()) q = q.gte('occurred_at', m0.toISOString());
+    const { data } = await q.order('created_at', { ascending: false }).limit(can.pendingOnly() ? 50 : 5);
     if (data) { rows = data; ls.set('recent', rows); }
   }
-  const all = [...pend.map(x => ({ ...x, _p: 1 })), ...rows.filter(r => !pend.some(p => p.id === r.id))].slice(0, 6);
-  $('#recentList').innerHTML = all.length ? all.map(txRow).join('') : '<div class="empty">لا توجد حركات بعد</div>';
+  if (can.pendingOnly()) rows = rows.filter(r => r.status !== 'approved');
+  $('#recentTitle').textContent = can.pendingOnly() ? 'حركاتك اللي مستنية الموافقة' : 'آخر ما سجّلته هذا الشهر';
+  const all = [...pend.map(x => ({ ...x, _p: 1 })), ...rows.filter(r => !pend.some(p => p.id === r.id))].slice(0, can.pendingOnly() ? 50 : 6);
+  $('#recentList').innerHTML = all.length ? all.map(txRow).join('') : (can.pendingOnly() ? '<div class="empty">مفيش حركات مستنية الموافقة ✓</div>' : '<div class="empty">لا توجد حركات بعد</div>');
   bindRows($('#recentList'), all);
 }
 function txRow(t) {
@@ -410,7 +420,7 @@ function txRow(t) {
     : t.status === 'rejected' ? `<span class="st rejected">✗ مرفوضة${t.reject_reason ? ': ' + esc(t.reject_reason) : ''}</span>` : '';
   return `<div class="tx ${t.status === 'rejected' ? 'rej' : ''}" data-id="${t.id}">
     <div class="ic ${t.kind}">${t.kind === 'income' ? '+' : '−'}</div>
-    <div class="mid"><div>${esc(t.category || '')}${t.note ? ' — ' + esc(t.note) : ''}</div>
+    <div class="mid"><div>${esc(t.category || '')}${t.vehicle ? ' • 🚗 ' + esc(t.vehicle) : ''}${t.note ? ' — ' + esc(t.note) : ''}</div>
       <small>${fmtDT(t.occurred_at)}${who ? ' • 👤 ' + esc(who) : ''}${t.custody_id ? ' • <span class="from">من عهدة ' + esc(custodyName(t.custody_id)) + '</span>' : ''}</small>${st}</div>
     <div class="amt ${t.kind}">${t.kind === 'income' ? '+' : '−'}${money(t.amount)}</div></div>`;
 }
@@ -443,6 +453,12 @@ $$('#periodSeg button').forEach(b => b.onclick = () => {
 ['#dFrom', '#dTo', '#fKind', '#fCat'].forEach(s => $(s).onchange = loadList);
 let people = ls.get('people', {});
 let lastRows = [];
+let vehicles = ls.get('vehicles', []);
+function renderVehicles() { $('#vehDl').innerHTML = vehicles.map(v => `<option value="${esc(v)}">`).join(''); }
+async function loadVehicles() {
+  if (navigator.onLine) { const { data } = await sb.rpc('vehicle_list'); if (data) { vehicles = data.map(x => typeof x === 'string' ? x : x.vehicle_list); ls.set('vehicles', vehicles); } }
+  renderVehicles();
+}
 async function loadPeople() {
   if (!navigator.onLine) return;
   const { data: ps } = await sb.from('profiles').select('id,full_name,username');
@@ -454,7 +470,7 @@ async function loadPeople() {
 async function loadList() {
   const { from, to } = range();
   const fk = $('#fKind').value, fc = $('#fCat').value, fu = $('#fUser').value, fs = $('#fStatus').value;
-  const ft = $('#fText').value.trim().toLowerCase();
+  const ft = $('#fText').value.trim().toLowerCase(), fv = vehKey($('#fVeh').value);
   let rows = null;
   if (navigator.onLine) {
     let q = sb.from('transactions').select('*').eq('deleted', false).gte('occurred_at', from.toISOString()).lt('occurred_at', to.toISOString()).order('occurred_at', { ascending: false }).limit(5000);
@@ -471,6 +487,8 @@ async function loadList() {
   const pend = (fs === 'all' || fs === 'pending') ? queue().filter(match).map(x => ({ ...x, _p: 1 })) : [];
   let all = [...pend, ...rows.filter(r => !pend.some(p => p.id === r.id))]
     .sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at));
+  if (can.pendingOnly()) all = all.filter(r => r.status !== 'approved');
+  if (fv) all = all.filter(r => vehKey(r.vehicle).includes(fv));
   if (ft) all = all.filter(r => `${r.note || ''} ${r.category || ''} ${people[r.created_by] || ''} ${r.custody_id ? custodyName(r.custody_id) : ''}`.toLowerCase().includes(ft));
   lastRows = all;
   const ok = all.filter(r => r.status === 'approved');
@@ -479,7 +497,7 @@ async function loadList() {
   $('#kInc').textContent = money(inc); $('#kExp').textContent = money(exp);
   $('#kNet').textContent = money(inc - exp); $('#kNet').className = 'amt ' + (inc - exp >= 0 ? 'income' : 'expense');
   const np = all.filter(r => r.status !== 'approved').length;
-  $('#kNote').textContent = `${all.length} حركة` + (np ? ` — الإجماليات للمعتمدة فقط (${np} غير معتمدة)` : '');
+  $('#kNote').textContent = (fv ? `🚗 ${normVeh($('#fVeh').value)}: صرف ${money(exp)} ج في الفترة — ` : '') + `${all.length} حركة` + (np ? ` — الإجماليات للمعتمدة فقط (${np} غير معتمدة)` : '');
   const groups = {};
   all.forEach(r => { const k = toDateInput(new Date(r.occurred_at)); (groups[k] = groups[k] || []).push(r); });
   const box = $('#txList');
@@ -490,7 +508,7 @@ async function loadList() {
   bindRows(box, all);
 }
 let searchT;
-$('#fText').oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadList, 350); };
+$('#fText').oninput = $('#fVeh').oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadList, 350); };
 ['#fUser', '#fStatus'].forEach(x => $(x).onchange = loadList);
 
 /* ---------- approvals (admin) ---------- */
@@ -539,6 +557,7 @@ function txForm(t) {
   return `<div class="seg" id="eKind"><button type="button" data-k="expense" class="exp ${t.kind === 'expense' ? 'on' : ''}">مصروف</button><button type="button" data-k="income" class="inc ${t.kind === 'income' ? 'on' : ''}">وارد</button></div>
     <label class="f">المبلغ</label><input class="in amount" id="eAmt" inputmode="decimal" value="${t.amount}">
     <label class="f">البند</label><select class="in" id="eCat">${opts}</select>
+    <label class="f">🚗 رقم السيارة</label><input class="in" id="eVeh" list="vehDl" autocomplete="off" value="${esc(t.vehicle || '')}">
     <div id="ePayBox"><label class="f">الدفع من</label><select class="in" id="ePay"></select></div>
     <label class="f">البيان</label><textarea class="in" id="eNote" rows="2">${esc(t.note || '')}</textarea>
     <label class="f">التاريخ والوقت</label><input class="in" id="eWhen" type="datetime-local" value="${toLocalInput(new Date(t.occurred_at))}">`;
@@ -547,7 +566,7 @@ function readTxForm(s) {
   const k = $('#eKind .on', s).dataset.k;
   const amount = parseAmount($('#eAmt', s).value);
   if (!amount) { toast('المبلغ غير صحيح'); return null; }
-  return { kind: k, amount, category: $('#eCat', s).value, note: $('#eNote', s).value.trim() || null, occurred_at: new Date($('#eWhen', s).value).toISOString(),
+  return { kind: k, amount, category: $('#eCat', s).value, note: $('#eNote', s).value.trim() || null, vehicle: normVeh($('#eVeh', s).value) || null, occurred_at: new Date($('#eWhen', s).value).toISOString(),
     custody_id: k === 'expense' && $('#ePay', s).value ? $('#ePay', s).value : null };
 }
 function bindKindSeg(s, t) {
@@ -619,13 +638,13 @@ $('#exportBtn').onclick = async () => {
   if (b && b[0]) opening = +b[0].balance;
   const fsx = $('#fStatus').value, running = !fk && !fc && !$('#fUser').value && !$('#fText').value.trim() && fsx === 'approved';
   let bal = opening;
-  const head = ['التاريخ', 'الوقت', 'النوع', 'البند', 'البيان', 'وارد', 'منصرف'].concat(running ? ['الرصيد'] : []).concat(['من عهدة', 'الحساب (أضيف بواسطة)', 'الحالة', 'اعتمد بواسطة']);
+  const head = ['التاريخ', 'الوقت', 'النوع', 'البند', 'رقم السيارة', 'البيان', 'وارد', 'منصرف'].concat(running ? ['الرصيد'] : []).concat(['من عهدة', 'الحساب (أضيف بواسطة)', 'الحالة', 'اعتمد بواسطة']);
   const data = [head];
-  if (running) data.push(['', '', '', 'رصيد أول المدة', '', '', '', opening, '', '', '', '']);
+  if (running) data.push(['', '', '', 'رصيد أول المدة', '', '', '', '', opening, '', '', '', '']);
   rows.forEach(r => {
     const d = new Date(r.occurred_at);
     if (r.status === 'approved') bal += r.kind === 'income' ? +r.amount : -r.amount;
-    const line = [toDateInput(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`, r.kind === 'income' ? 'وارد' : 'مصروف', r.category || '', r.note || '',
+    const line = [toDateInput(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`, r.kind === 'income' ? 'وارد' : 'مصروف', r.category || '', r.vehicle || '', r.note || '',
       r.kind === 'income' ? +r.amount : '', r.kind === 'expense' ? +r.amount : ''];
     if (running) line.push(Math.round(bal * 100) / 100);
     line.push(r.custody_id ? custodyName(r.custody_id) : '', people[r.created_by] || '', { approved: 'معتمدة', pending: 'بانتظار الموافقة', rejected: 'مرفوضة' }[r.status] || '', people[r.approved_by] || '');
@@ -633,9 +652,9 @@ $('#exportBtn').onclick = async () => {
   });
   const inc = rows.filter(r => r.kind === 'income' && r.status === 'approved').reduce((s, r) => s + +r.amount, 0);
   const exp = rows.filter(r => r.kind === 'expense' && r.status === 'approved').reduce((s, r) => s + +r.amount, 0);
-  data.push([]); data.push(['', '', '', 'الإجمالي', '', inc, exp].concat(running ? [Math.round(bal * 100) / 100] : []));
+  data.push([]); data.push(['', '', '', 'الإجمالي', '', '', inc, exp].concat(running ? [Math.round(bal * 100) / 100] : []));
   const ws = XLSX.utils.aoa_to_sheet(data);
-  ws['!cols'] = [{ wch: 12 }, { wch: 7 }, { wch: 8 }, { wch: 16 }, { wch: 40 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 16 }];
+  ws['!cols'] = [{ wch: 12 }, { wch: 7 }, { wch: 8 }, { wch: 16 }, { wch: 14 }, { wch: 40 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 16 }];
   // summary by category
   const byCat = {};
   rows.filter(r => r.status === 'approved').forEach(r => { const k = r.category || '—'; byCat[k] = byCat[k] || { inc: 0, exp: 0, n: 0 }; byCat[k][r.kind === 'income' ? 'inc' : 'exp'] += +r.amount; byCat[k].n++; });
@@ -647,6 +666,14 @@ $('#exportBtn').onclick = async () => {
   wb.Workbook = { Views: [{ RTL: true }] };
   XLSX.utils.book_append_sheet(wb, ws, 'الحركات');
   XLSX.utils.book_append_sheet(wb, ws2, 'ملخص البنود');
+  const byVeh = {};
+  rows.filter(r => r.status === 'approved' && r.kind === 'expense' && r.vehicle).forEach(r => { const k = normVeh(r.vehicle); byVeh[k] = byVeh[k] || { n: 0, exp: 0, cats: {} }; byVeh[k].n++; byVeh[k].exp += +r.amount; byVeh[k].cats[r.category] = (byVeh[k].cats[r.category] || 0) + +r.amount; });
+  if (Object.keys(byVeh).length) {
+    const vData = [['رقم السيارة', 'عدد الحركات', 'إجمالي المصروف', 'أكبر بند']].concat(Object.entries(byVeh).sort((a, b) => b[1].exp - a[1].exp)
+      .map(([k, v]) => { const top = Object.entries(v.cats).sort((a, b) => b[1] - a[1])[0]; return [k, v.n, v.exp, top ? `${top[0]} (${money(top[1])})` : '']; }));
+    const ws3 = XLSX.utils.aoa_to_sheet(vData); ws3['!cols'] = [{ wch: 16 }, { wch: 12 }, { wch: 14 }, { wch: 26 }];
+    XLSX.utils.book_append_sheet(wb, ws3, 'ملخص السيارات');
+  }
   const name = `حسابات_المركبات_${toDateInput(from)}_${toDateInput(new Date(to - 86400000))}.xlsx`;
   const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   const file = new File([out], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -697,7 +724,7 @@ $('#chPassBtn').onclick = () => {
 };
 let usersCache = [];
 const PERM_GROUPS = [
-  ['📋 الحركات', ['view_own', 'view_all', 'view_totals', 'edit_own', 'edit_all']],
+  ['📋 الحركات', ['view_own', 'view_own_approved', 'view_all', 'view_totals', 'edit_own', 'edit_all']],
   ['✍️ التسجيل', ['add_income', 'pay_treasury', 'backdate', 'auto_approve']],
   ['🔐 الإدارة', ['approve', 'view_treasury', 'manage_custody']]
 ];
