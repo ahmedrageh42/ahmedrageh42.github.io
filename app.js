@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -87,6 +87,7 @@ async function flush() {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) return;
     for (const item of q) {
+      if (item.created_by !== session.user.id) continue;
       const { error } = await sb.from('transactions').insert(item);
       if (!error || error.code === '23505') {
         setQueue(queue().filter(x => x.id !== item.id));
@@ -206,18 +207,33 @@ $('#loginForm').addEventListener('submit', async e => {
 });
 async function logout() {
   if (queue().length && !confirm(`يوجد ${queue().length} حركة لم تُرفع بعد. لو خرجت الآن ستُحذف من هذا الجهاز. متابعة؟`)) return;
-  await sb.auth.signOut().catch(() => {});
+  await sb.auth.signOut({ scope: 'local' }).catch(() => {});
   ['me', 'queue', 'bio', 'cats'].forEach(ls.del);
   me = null; location.reload();
 }
 
-async function callAdmin(body) {
-  const { data, error } = await sb.functions.invoke('admin-users', { body });
+// session expired / revoked on another device -> ask to log in again (offline queue is kept)
+let relogging = false;
+function sessionExpired() {
+  if (relogging || !me) return; relogging = true;
+  ls.del('me'); me = null; sessionStorage.removeItem('unlocked');
+  initLoginScreen().then(() => { $('#loginErr').textContent = 'انتهت جلستك على الجهاز ده — سجّل الدخول تاني (الحركات اللي لسه ماترفعتش محفوظة).'; relogging = false; });
+}
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && me && !relogging) sessionExpired(); });
+async function invokeFn(name, body, retry = true) {
+  const { data, error } = await sb.functions.invoke(name, { body });
   if (error) {
+    const st = error.context?.status;
+    if (st === 401 && retry) {
+      const { error: re } = await sb.auth.refreshSession();
+      if (!re) return invokeFn(name, body, false);
+      sessionExpired(); return { error: 'انتهت الجلسة — سجّل الدخول تاني' };
+    }
     try { const j = await error.context.json(); return { error: j.error || error.message }; } catch { return { error: error.message }; }
   }
   return data;
 }
+const callAdmin = body => invokeFn('admin-users', body);
 
 /* ---------- biometric lock (WebAuthn, on-device) ---------- */
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -267,21 +283,24 @@ async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session && !me) return initLoginScreen();
   if (!session && navigator.onLine) { me = null; ls.del('me'); return initLoginScreen(); }
-  if (ls.get('bio', null) && !sessionStorage.getItem('unlocked')) { await prepApp(); return showLock(); }
+  if (ls.get('bio', null) && !sessionStorage.getItem('unlocked')) { if (await prepApp() === false) return; return showLock(); }
   await startApp();
 }
 async function prepApp() {
   if (navigator.onLine && me) {
     try {
       const { data: { session } } = await sb.auth.getSession();
-      if (session) { await loadProfile(session.user.id); await loadCats(); await loadPeople(); await loadCustodies(); }
+      if (session) {
+        const { error: ue } = await sb.auth.getUser();
+        if (ue && (ue.status === 401 || ue.status === 403 || /session/i.test(ue.message))) { sessionExpired(); return false; }
+        await loadProfile(session.user.id); await loadCats(); await loadPeople(); await loadCustodies(); }
       if (!me.active) { alert('هذا الحساب موقوف'); return logout(); }
     } catch (e) { console.warn(e); }
   }
   applyPerms(); renderCats(); updateBadge(); updatePayFrom(); renderCustodyAlert();
 }
 async function startApp() {
-  await prepApp();
+  if (await prepApp() === false) return;
   show('app'); go('add'); resetForm(); flush();
 }
 function applyPerms() {
@@ -677,48 +696,87 @@ $('#chPassBtn').onclick = () => {
   };
 };
 let usersCache = [];
+const PERM_GROUPS = [
+  ['📋 الحركات', ['view_own', 'view_all', 'view_totals', 'edit_own', 'edit_all']],
+  ['✍️ التسجيل', ['add_income', 'pay_treasury', 'backdate', 'auto_approve']],
+  ['🔐 الإدارة', ['approve', 'view_treasury', 'manage_custody']]
+];
+const ROLES = { 'إدخال فقط': 'إدخال فقط', 'مندوب بعهدة': 'مندوب بعهدة', 'مشرف': 'مشرف', 'admin': 'مدير كامل' };
+function roleOf(u) {
+  if (u.is_admin) return 'مدير كامل';
+  const on = PERMS.map(([k]) => k).filter(k => (u.perms || {})[k]).sort().join();
+  const hit = Object.entries(PRESETS).find(([, v]) => [...v].sort().join() === on);
+  return hit ? hit[0] : 'صلاحيات مخصّصة';
+}
 async function loadUsers() {
+  $('#usersList').innerHTML = '<p class="muted">جارٍ التحميل…</p>';
   const r = await callAdmin({ action: 'list' });
   if (r.error) { $('#usersList').innerHTML = `<p class="err">${esc(r.error)}</p>`; return; }
   usersCache = r.users;
   $('#usersList').innerHTML = usersCache.map(u => `<div class="list-item" data-id="${u.id}" style="cursor:pointer">
-    <div><b>${esc(u.full_name)}</b><div class="muted" style="direction:ltr;text-align:right">${esc(u.username)}</div></div>
-    <div>${permSummary(u)}${!u.active ? '<span class="tag" style="background:var(--exp);color:#fff">موقوف</span>' : ''}</div></div>`).join('');
+    <div><b>${esc(u.full_name)}${u.id === me.id ? ' (أنت)' : ''}</b><div class="muted" style="direction:ltr;text-align:right">${esc(u.username)}</div></div>
+    <div style="text-align:left"><span class="tag">${roleOf(u)}</span>${!u.active ? '<span class="tag" style="background:var(--exp);color:#fff">موقوف</span>' : ''}<div class="muted" style="margin-top:4px">تعديل ›</div></div></div>`).join('');
   $$('#usersList .list-item').forEach(el => el.onclick = () => userSheet(usersCache.find(u => u.id === el.dataset.id)));
 }
 function permsHtml(u) {
-  const pr = u.perms || Object.fromEntries(PRESETS['إدخال فقط'].map(k => [k, true]));
-  return `<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${Object.keys(PRESETS).map(n => `<button type="button" class="chip" data-preset="${n}">${n}</button>`).join('')}</div>
-    <label class="switch"><span><b>مدير كامل</b> (كل الصلاحيات + المستخدمين والإعدادات)</span><input type="checkbox" id="uAdmin" ${u.is_admin ? 'checked' : ''}></label>
-    <div id="permList">${PERMS.map(([k, l]) => `<label class="switch"><span>${l}</span><input type="checkbox" data-perm="${k}" ${pr[k] ? 'checked' : ''}></label>`).join('')}</div>`;
+  const pr = u.perms || {};
+  const adm = !!u.is_admin;
+  return `${adm ? '<div class="alert" style="margin:0 0 10px"><b>👑 مدير كامل</b>كل الصلاحيات مفتوحة له، ومفيش أي حاجة ممنوعة عليه.</div>' : ''}
+    <div id="presetRow" class="${adm ? 'hidden' : ''}"><div class="muted" style="margin-bottom:6px">اختيار سريع:</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${Object.keys(PRESETS).map(n => `<button type="button" class="chip" data-preset="${n}">${n}</button>`).join('')}</div></div>
+    ${PERM_GROUPS.map(([g, keys]) => `<div class="sec-title" style="margin-top:12px">${g}</div>` + keys.map(k => {
+      const l = PERMS.find(x => x[0] === k)[1];
+      return `<label class="switch"><span>${l}</span><input type="checkbox" data-perm="${k}" ${adm || pr[k] ? 'checked' : ''} ${adm ? 'disabled' : ''}></label>`;
+    }).join('')).join('')}`;
 }
 function bindPerms(s) {
-  const sync = () => $$('[data-perm]', s).forEach(i => { i.disabled = $('#uAdmin', s).checked; });
-  $('#uAdmin', s).onchange = sync; sync();
   $$('[data-preset]', s).forEach(b => b.onclick = () => {
-    const on = PRESETS[b.dataset.preset]; $('#uAdmin', s).checked = false;
-    $$('[data-perm]', s).forEach(i => i.checked = on.includes(i.dataset.perm)); sync();
+    const on = PRESETS[b.dataset.preset];
+    $$('[data-perm]', s).forEach(i => i.checked = on.includes(i.dataset.perm));
+    $$('[data-preset]', s).forEach(x => x.classList.toggle('on', x === b));
   });
 }
 const readPerms = s => Object.fromEntries($$('[data-perm]', s).map(i => [i.dataset.perm, i.checked]));
-const permSummary = u => u.is_admin ? '<span class="tag">مدير</span>' : `<span class="tag">${PERMS.filter(([k]) => (u.perms || {})[k]).length} صلاحية</span>${(u.perms || {}).approve ? '<span class="tag">موافقات</span>' : ''}`;
 function userSheet(u) {
-  const s = sheet(`<h3>${esc(u.full_name)}</h3><p class="muted" style="direction:ltr;text-align:right">${esc(u.username)}</p>
-    <label class="f">الاسم</label><input class="in" id="uName" value="${esc(u.full_name)}">
-    <div class="sec-title">الصلاحيات</div>${permsHtml(u)}
-    <label class="switch"><span>الحساب نشط</span><input type="checkbox" id="uActive" ${u.active ? 'checked' : ''}></label>
-    <button class="btn" id="uSave">حفظ</button>
-    <div class="sec-title">تغيير كلمة مرور المستخدم</div>
-    <div class="row"><input class="in" id="uPass" type="text" placeholder="كلمة مرور جديدة" style="direction:ltr" autocomplete="off"><button class="btn sec sm" id="uPassBtn">تعيين</button></div>
+  const self = u.id === me.id;
+  const s = sheet(`<h3>${esc(u.full_name)}${self ? ' (أنت)' : ''}</h3><p class="muted" style="direction:ltr;text-align:right;margin-top:0">${esc(u.username)}</p>
+    <div class="seg" id="uTabs" style="margin-bottom:12px"><button class="on" data-t="perm">الصلاحيات</button><button data-t="acc">الحساب</button></div>
+    <div id="t-perm">
+      ${self ? '' : `<label class="switch" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px"><span><b>👑 مدير كامل</b><br><small class="muted">كل الصلاحيات + المستخدمين والإعدادات</small></span><input type="checkbox" id="uAdmin" ${u.is_admin ? 'checked' : ''}></label>`}
+      <div id="permBox">${permsHtml(u)}</div>
+      ${self ? '' : '<button class="btn" id="uSavePerm">حفظ الصلاحيات</button>'}
+    </div>
+    <div id="t-acc" class="hidden">
+      <label class="f">الاسم</label><input class="in" id="uName" value="${esc(u.full_name)}">
+      <button class="btn" id="uSaveName">حفظ الاسم</button>
+      <div class="sec-title">كلمة المرور</div>
+      <div class="row"><input class="in" id="uPass" type="text" placeholder="كلمة مرور جديدة" style="direction:ltr" autocomplete="off"><button class="btn sec sm" id="uPassBtn">تعيين</button></div>
+      ${self ? '' : `<div class="sec-title">حالة الحساب</div>
+      <button class="btn ${u.active ? 'red' : ''}" id="uToggle">${u.active ? '⛔ إيقاف الحساب' : '✅ تفعيل الحساب'}</button>`}
+    </div>
     <button class="btn sec" id="uClose">إغلاق</button>`);
   $('#uClose', s).onclick = closeSheet;
+  $$('#uTabs button', s).forEach(b => b.onclick = () => {
+    $$('#uTabs button', s).forEach(x => x.classList.toggle('on', x === b));
+    $('#t-perm', s).classList.toggle('hidden', b.dataset.t !== 'perm'); $('#t-acc', s).classList.toggle('hidden', b.dataset.t !== 'acc');
+  });
   bindPerms(s);
-  $('#uSave', s).onclick = async () => {
-    const r = await callAdmin({ action: 'update', id: u.id, full_name: $('#uName', s).value.trim() || u.username,
-      is_admin: $('#uAdmin', s).checked, perms: readPerms(s), active: $('#uActive', s).checked });
+  if ($('#uAdmin', s)) $('#uAdmin', s).onchange = () => { $('#permBox', s).innerHTML = permsHtml({ ...u, is_admin: $('#uAdmin', s).checked, perms: u.is_admin ? Object.fromEntries(PRESETS['إدخال فقط'].map(k => [k, true])) : u.perms }); bindPerms(s); };
+  const save = async (patch, msg) => {
+    const r = await callAdmin({ action: 'update', id: u.id, full_name: u.full_name, is_admin: u.is_admin, active: u.active, perms: u.perms, ...patch });
     if (r.error) return toast(r.error);
-    toast('تم الحفظ ✓'); closeSheet(); loadUsers();
-    if (u.id === me.id) { await loadProfile(me.id); applyPerms(); }
+    Object.assign(u, patch); toast(msg); loadUsers();
+    if (self) { await loadProfile(me.id); applyPerms(); }
+    return true;
+  };
+  if ($('#uSavePerm', s)) $('#uSavePerm', s).onclick = async () => {
+    const isA = $('#uAdmin', s).checked;
+    if (await save({ is_admin: isA, perms: isA ? u.perms : readPerms(s) }, 'تم حفظ الصلاحيات ✓')) closeSheet();
+  };
+  $('#uSaveName', s).onclick = () => save({ full_name: $('#uName', s).value.trim() || u.username }, 'تم حفظ الاسم ✓');
+  if ($('#uToggle', s)) $('#uToggle', s).onclick = async () => {
+    if (u.active && !confirm(`إيقاف حساب ${u.full_name}؟ مش هيقدر يدخل التطبيق.`)) return;
+    if (await save({ active: !u.active }, u.active ? 'تم إيقاف الحساب' : 'تم تفعيل الحساب ✓')) closeSheet();
   };
   $('#uPassBtn', s).onclick = async () => {
     const r = await callAdmin({ action: 'reset_password', id: u.id, password: $('#uPass', s).value });
@@ -726,17 +784,27 @@ function userSheet(u) {
   };
 }
 $('#addUserBtn').onclick = () => {
-  const s = sheet(`<h3>مستخدم جديد</h3>
-    <label class="f">الاسم</label><input class="in" id="nName">
-    <label class="f">اسم المستخدم (إنجليزي صغير بدون مسافات)</label><input class="in" id="nUser" autocapitalize="none" autocomplete="off" style="direction:ltr">
-    <label class="f">كلمة المرور</label><input class="in" id="nPass" type="text" autocomplete="off" style="direction:ltr">
-    <div class="sec-title">الصلاحيات</div>${permsHtml({})}
-    <button class="btn" id="nSave">إضافة</button><button class="btn sec" id="nClose">إلغاء</button>`);
+  const s = sheet(`<h3>➕ إضافة مستخدم جديد</h3>
+    <label class="f">الاسم</label><input class="in" id="nName" placeholder="مثال: سيد محمد">
+    <label class="f">اسم المستخدم (إنجليزي صغير بدون مسافات)</label><input class="in" id="nUser" autocapitalize="none" autocomplete="off" style="direction:ltr" placeholder="sayed">
+    <label class="f">كلمة المرور</label><input class="in" id="nPass" type="text" autocomplete="off" style="direction:ltr" placeholder="6 حروف على الأقل">
+    <label class="f">نوع الحساب</label>
+    <select class="in" id="nRole">
+      <option value="إدخال فقط">إدخال فقط</option>
+      <option value="مندوب بعهدة">مندوب بعهدة</option>
+      <option value="مشرف">مشرف</option>
+      <option value="admin">مدير كامل</option>
+    </select>
+    <p class="muted" id="nRoleNote"></p>
+    <p class="muted">تقدر تعدّل أي صلاحية بالتفصيل بعد الإضافة من قائمة الصلاحيات.</p>
+    <button class="btn" id="nSave">إضافة المستخدم</button><button class="btn sec" id="nClose">إلغاء</button>`);
+  const notes = { 'إدخال فقط': 'يسجّل مصروفات من الخزنة، وكل حركة تستنى موافقتك.', 'مندوب بعهدة': 'يسجّل مصروفات من العهدة اللي معاه بس، وتستنى موافقتك.', 'مشرف': 'يشوف كل الحركات ويوافق ويرفض ويعدّل.', admin: 'كل الصلاحيات + المستخدمين والإعدادات.' };
+  const rn = () => $('#nRoleNote', s).textContent = notes[$('#nRole', s).value]; $('#nRole', s).onchange = rn; rn();
   $('#nClose', s).onclick = closeSheet;
-  bindPerms(s);
   $('#nSave', s).onclick = async () => {
-    const r = await callAdmin({ action: 'create', full_name: $('#nName', s).value.trim(), username: $('#nUser', s).value.trim().toLowerCase(), password: $('#nPass', s).value,
-      is_admin: $('#uAdmin', s).checked, perms: readPerms(s) });
+    const role = $('#nRole', s).value, isA = role === 'admin';
+    const perms = Object.fromEntries(PERMS.map(([k]) => [k, !isA && PRESETS[role].includes(k)]));
+    const r = await callAdmin({ action: 'create', full_name: $('#nName', s).value.trim(), username: $('#nUser', s).value.trim().toLowerCase(), password: $('#nPass', s).value, is_admin: isA, perms });
     if (r.error) return toast(r.error);
     toast('تمت إضافة المستخدم ✓'); closeSheet(); loadUsers();
   };
@@ -769,11 +837,7 @@ $('#auditBtn').onclick = async () => {
 };
 
 /* ---------- Telegram (admin) ---------- */
-async function callNotify(body) {
-  const { data, error } = await sb.functions.invoke('notify', { body });
-  if (error) { try { const j = await error.context.json(); return { error: j.error || error.message }; } catch { return { error: error.message }; } }
-  return data;
-}
+const callNotify = body => invokeFn('notify', body);
 async function loadTelegram() {
   if (!navigator.onLine) { $('#tgStatus').textContent = 'غير متصل'; return; }
   const r = await callNotify({ action: 'tg_status' });

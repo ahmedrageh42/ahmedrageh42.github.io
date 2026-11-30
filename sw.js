@@ -1,4 +1,4 @@
-const CACHE = 'fleet-v1.3.0';
+const CACHE = 'fleet-v1.3.1';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-180.png', 'icon-512.png'];
 const CDN = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js', 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all([c.addAll(SHELL), ...CDN.map(u => fetch(u).then(r => c.put(u, r)).catch(() => {}))]))); self.skipWaiting(); });

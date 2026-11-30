@@ -42,6 +42,7 @@ input.amount{font-size:34px;font-weight:700;text-align:center;letter-spacing:.5p
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:1px solid var(--line);background:var(--bg);padding:8px 12px;border-radius:20px;font-size:14px}
 .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.switch input:disabled{opacity:.6}
 .btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font-weight:700;background:var(--brand);color:#fff;margin-top:14px}
 .btn.sec{background:var(--line);color:var(--ink)} .btn.red{background:var(--exp)} .btn.sm{display:inline-block;width:auto;padding:8px 14px;margin:0;font-size:14px}
 .btn:disabled{opacity:.5}
@@ -261,8 +262,10 @@ nav.tabs button{position:relative}
         <button class="btn sec" id="syncNowBtn">مزامنة الآن</button>
       </div>
       <div id="adminArea" class="hidden">
-        <div class="sec-title">المستخدمون والصلاحيات</div>
-        <div class="card"><div id="usersList"></div><button class="btn" id="addUserBtn">+ إضافة مستخدم</button></div>
+        <div class="sec-title">المستخدمين</div>
+        <div class="card"><button class="btn" id="addUserBtn" style="margin-top:0">➕ إضافة مستخدم جديد</button></div>
+        <div class="sec-title">الصلاحيات — اضغط على المستخدم لتعديل صلاحياته</div>
+        <div class="card"><div id="usersList"></div></div>
         <div class="sec-title">تنبيهات تليجرام</div>
         <div class="card" id="tgCard"><p class="muted" id="tgStatus" style="margin:0">جارٍ التحقق…</p><div id="tgBtns"></div></div>
         <div class="sec-title">تنبيه العهد</div>
