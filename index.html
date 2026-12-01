@@ -290,6 +290,15 @@ nav.tabs button{position:relative}
         <div class="card"><div id="usersList"></div></div>
         <div class="sec-title">تنبيهات تليجرام</div>
         <div class="card" id="tgCard"><p class="muted" id="tgStatus" style="margin:0">جارٍ التحقق…</p><div id="tgBtns"></div></div>
+        <div class="sec-title">🧹 صور الفواتير</div>
+        <div class="card">
+          <p class="muted" id="rcStats" style="margin:0 0 10px">جارٍ الحساب…</p>
+          <div class="bar" style="height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:12px"><i id="rcBar" style="display:block;height:100%;width:0;background:var(--brand2)"></i></div>
+          <label class="f" style="margin-top:0">امسح صور فواتير الحركات المعتمدة</label>
+          <select class="in" id="rcAge"><option value="0">كل المعتمدة</option><option value="30">الأقدم من شهر</option><option value="90">الأقدم من 3 شهور</option><option value="180">الأقدم من 6 شهور</option></select>
+          <button class="btn red" id="rcClean">🗑️ مسح الصور</button>
+          <p class="muted" style="margin:8px 0 0">الحركات نفسها مش بتتمسح، الصورة بس. والمسح نهائي.</p>
+        </div>
         <div class="sec-title">تنبيه العهد</div>
         <div class="card"><div class="row"><span style="flex:2">نبّهني لو العهدة لم تُسوَّ بعد (أيام)</span><input class="in" id="alertDays" type="number" min="1" inputmode="numeric" style="flex:1;text-align:center"></div></div>
         <div class="sec-title">البنود</div>

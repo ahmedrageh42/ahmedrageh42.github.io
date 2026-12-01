@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -114,6 +114,20 @@ async function uploadReceipt(id, blob) {
   if (error) throw error;
   return path;
 }
+async function removeReceipts(rows) {
+  rows = rows.filter(r => r.receipt_path);
+  let done = 0;
+  for (let i = 0; i < rows.length; i += 100) {
+    const part = rows.slice(i, i + 100);
+    const { error: se } = await sb.storage.from('receipts').remove(part.map(r => r.receipt_path));
+    if (se) throw se;
+    const { error } = await sb.from('transactions').update({ receipt_path: null, receipt_removed_at: new Date().toISOString() }).in('id', part.map(r => r.id));
+    if (error) throw error;
+    part.forEach(r => delete signed[r.receipt_path]);
+    done += part.length;
+  }
+  return done;
+}
 async function receiptSrc(t) {
   if (t.receipt_path) return receiptUrl(t.receipt_path);
   if (t.receipt_local) { const b = await idb.get('rc:' + t.id); return b ? URL.createObjectURL(b) : null; }
@@ -123,7 +137,8 @@ function openViewer(t, actions) {
   const host = document.createElement('div'); host.className = 'viewer';
   host.innerHTML = `<div class="vtop"><button id="vClose">✕ إغلاق</button><span>🧾 الفاتورة</span></div>
     <div class="vimg" id="vImg"><span style="color:#fff">جارٍ التحميل…</span></div>
-    <div class="vinfo">${txRow(t)}${actions ? `<div class="apv" style="margin-top:8px"><button class="ok" id="vOk">✓ موافقة</button><button class="no" id="vNo">✗ رفض</button></div>` : ''}</div>`;
+    <div class="vinfo">${txRow(t)}${actions ? `<div class="apv" style="margin-top:8px"><button class="ok" id="vOk">✓ موافقة</button><button class="no" id="vNo">✗ رفض</button></div>` : ''}
+      ${can.admin() && t.receipt_path ? `<button class="btn ${actions ? '' : 'red'}" id="vOkDel" style="margin-top:4px">${actions ? '✓ موافقة ومسح الصورة' : '🗑️ مسح صورة الفاتورة'}</button>` : ''}</div>`;
   document.body.appendChild(host);
   const close = () => host.remove();
   $('#vClose', host).onclick = close;
@@ -132,6 +147,13 @@ function openViewer(t, actions) {
     const pdf = (t.receipt_path || '').endsWith('.pdf');
     $('#vImg', host).innerHTML = pdf ? `<a href="${u}" target="_blank" style="color:#fff;font-size:18px">📄 فتح ملف PDF</a>` : `<img src="${u}" alt="">`;
   }).catch(e => { $('#vImg', host).innerHTML = `<span style="color:#fff">${esc(e.message)}</span>`; });
+  if ($('#vOkDel', host)) $('#vOkDel', host).onclick = async () => {
+    if (!actions && !confirm('مسح صورة الفاتورة نهائيًا؟')) return;
+    try {
+      if (actions) await actions.ok();
+      await removeReceipts([t]); toast(actions ? 'تمت الموافقة ومسح الصورة ✓' : 'تم مسح الصورة'); close(); closeSheet(); refreshCurrent(); loadApprovals();
+    } catch (e) { toast('خطأ: ' + e.message); }
+  };
   if (actions) {
     $('#vOk', host).onclick = () => { close(); actions.ok(); };
     $('#vNo', host).onclick = () => { close(); actions.no(); };
@@ -534,7 +556,7 @@ function txRow(t) {
   return `<div class="tx ${t.status === 'rejected' ? 'rej' : ''}" data-id="${t.id}">
     <div class="ic ${t.kind}">${t.kind === 'income' ? '+' : '−'}</div>
     <div class="mid"><div>${esc(t.category || '')}${t.vehicle ? ' • 🚗 ' + esc(t.vehicle) : ''}${t.note ? ' — ' + esc(t.note) : ''}</div>
-      <small>${fmtDT(t.occurred_at)}${t.receipt_path || t.receipt_local ? ' • 🧾' : ''}${who ? ' • 👤 ' + esc(who) : ''}${t.custody_id ? ' • <span class="from">من عهدة ' + esc(custodyName(t.custody_id)) + '</span>' : ''}</small>${st}</div>
+      <small>${fmtDT(t.occurred_at)}${t.receipt_path || t.receipt_local ? ' • 🧾' : t.receipt_removed_at ? ' • 🧾✓' : ''}${who ? ' • 👤 ' + esc(who) : ''}${t.custody_id ? ' • <span class="from">من عهدة ' + esc(custodyName(t.custody_id)) + '</span>' : ''}</small>${st}</div>
     <div class="amt ${t.kind}">${t.kind === 'income' ? '+' : '−'}${money(t.amount)}</div></div>`;
 }
 function bindRows(box, list) {
@@ -694,7 +716,7 @@ function bindKindSeg(s, t) {
 function editTx(t) {
   const s = sheet(`<h3>تعديل حركة</h3>
     <div class="sec-title" style="margin-top:0">🧾 الفاتورة</div>
-    ${t.receipt_path ? `<img class="rc-thumb hidden" data-rc="${t.id}" alt="الفاتورة">` : '<p class="muted" style="margin:0 0 6px">بدون فاتورة</p>'}
+    ${t.receipt_path ? `<img class="rc-thumb hidden" data-rc="${t.id}" alt="الفاتورة">` + (can.admin() ? '<button type="button" class="linkbtn" id="eRcDel" style="color:var(--exp);margin-bottom:8px">🗑️ مسح صورة الفاتورة</button>' : '') : `<p class="muted" style="margin:0 0 6px">${t.receipt_removed_at ? 'الفاتورة اتراجعت واتمسحت صورتها ' + fmtDT(t.receipt_removed_at) : 'بدون فاتورة'}</p>`}
     <div class="row"><button type="button" class="btn sec sm" id="eRcCam">📷 ${t.receipt_path ? 'تصوير بديلة' : 'تصوير'}</button><button type="button" class="btn sec sm" id="eRcLib">🖼️ من الموبايل</button></div>
     <input type="file" id="eRcCamIn" accept="image/*" capture="environment" class="hidden"><input type="file" id="eRcLibIn" accept="image/*,application/pdf" class="hidden">
     ${txForm(t)}
@@ -719,6 +741,10 @@ function editTx(t) {
       if (error) throw error;
       delete signed[path]; toast('تم حفظ الفاتورة ✓'); closeSheet(); refreshCurrent(); loadApprovals();
     } catch (err) { toast('خطأ: ' + err.message); }
+  };
+  if ($('#eRcDel', s)) $('#eRcDel', s).onclick = async () => {
+    if (!confirm('مسح صورة الفاتورة نهائيًا؟')) return;
+    try { await removeReceipts([t]); toast('تم مسح الصورة'); closeSheet(); refreshCurrent(); } catch (e) { toast('خطأ: ' + e.message); }
   };
   $('#eRcCam', s).onclick = () => $('#eRcCamIn', s).click(); $('#eRcLib', s).onclick = () => $('#eRcLibIn', s).click();
   $('#eRcCamIn', s).onchange = eRc; $('#eRcLibIn', s).onchange = eRc;
@@ -783,7 +809,7 @@ $('#exportBtn').onclick = async () => {
     const line = [toDateInput(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`, r.kind === 'income' ? 'وارد' : 'مصروف', r.category || '', r.vehicle || '', r.note || '',
       r.kind === 'income' ? +r.amount : '', r.kind === 'expense' ? +r.amount : ''];
     if (running) line.push(Math.round(bal * 100) / 100);
-    line.push(r.custody_id ? custodyName(r.custody_id) : '', people[r.created_by] || '', { approved: 'معتمدة', pending: 'بانتظار الموافقة', rejected: 'مرفوضة' }[r.status] || '', people[r.approved_by] || '', r.receipt_path ? 'نعم' : '');
+    line.push(r.custody_id ? custodyName(r.custody_id) : '', people[r.created_by] || '', { approved: 'معتمدة', pending: 'بانتظار الموافقة', rejected: 'مرفوضة' }[r.status] || '', people[r.approved_by] || '', r.receipt_path ? 'نعم' : r.receipt_removed_at ? 'اتراجعت واتمسحت' : '');
     data.push(line);
   });
   const inc = rows.filter(r => r.kind === 'income' && r.status === 'approved').reduce((s, r) => s + +r.amount, 0);
@@ -828,7 +854,7 @@ async function loadSettings() {
   $('#bioToggle').disabled = !avail;
   $('#bioNote').textContent = avail ? 'عند التفعيل يُطلب Face ID / البصمة عند فتح التطبيق.' : 'هذا الجهاز أو المتصفح لا يدعم البصمة هنا.';
   $('#alertDays').value = alertDays;
-  if (can.admin()) loadTelegram();
+  if (can.admin()) { loadTelegram(); loadReceiptStats(); }
   if (can.admin() && navigator.onLine) { loadUsers(); renderCatsAdmin(); }
 }
 $('#bioToggle').onchange = async e => {
@@ -838,6 +864,28 @@ $('#bioToggle').onchange = async e => {
   } else { ls.del('bio'); toast('تم إيقاف القفل بالبصمة'); }
 };
 $('#logoutBtn').onclick = logout;
+const mb = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0);
+async function loadReceiptStats() {
+  if (!navigator.onLine) return;
+  const { data, error } = await sb.rpc('receipt_stats');
+  if (error || !data?.[0]) { $('#rcStats').textContent = error ? error.message : ''; return; }
+  const st = data[0], pct = Math.min(100, (st.bytes / 1073741824) * 100);
+  $('#rcStats').innerHTML = `<b>${st.files}</b> صورة — <b>${mb(st.bytes)} ميجا</b> من 1024 ميجا المجانية (${pct.toFixed(1)}%)<br>منهم ${st.approved_files} صورة لحركات معتمدة (${mb(st.approved_bytes)} ميجا)`;
+  $('#rcBar').style.width = Math.max(pct, 0.5) + '%';
+  $('#rcBar').style.background = pct > 80 ? 'var(--exp)' : pct > 60 ? 'var(--warn)' : 'var(--brand2)';
+}
+$('#rcClean').onclick = async () => {
+  if (!navigator.onLine) return toast('يحتاج اتصال بالإنترنت');
+  const days = +$('#rcAge').value;
+  let q = sb.from('transactions').select('id,receipt_path').eq('status', 'approved').not('receipt_path', 'is', null).limit(2000);
+  if (days) q = q.lt('occurred_at', new Date(Date.now() - days * 86400000).toISOString());
+  const { data, error } = await q;
+  if (error) return toast(error.message);
+  if (!data.length) return toast('مفيش صور تتمسح بالشرط ده');
+  if (!confirm(`هيتم مسح ${data.length} صورة فاتورة نهائيًا (الحركات نفسها هتفضل). متأكد؟`)) return;
+  try { const n = await removeReceipts(data); toast(`تم مسح ${n} صورة ✓`); loadReceiptStats(); }
+  catch (e) { toast('خطأ: ' + e.message); }
+};
 $('#alertDays').onchange = async e => {
   const v = Math.max(1, parseInt(e.target.value) || 3);
   const { error } = await sb.from('app_settings').upsert({ k: 'custody_alert_days', v: String(v) });
