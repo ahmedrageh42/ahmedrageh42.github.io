@@ -142,9 +142,10 @@ nav.tabs button{position:relative}
       <input class="in" id="setupName" placeholder="مثال: أحمد رجيح">
     </div>
     <label class="f">اسم المستخدم</label>
-    <input class="in" id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" style="direction:ltr" required>
+    <input class="in" id="lgUser" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr" required>
     <label class="f">كلمة المرور</label>
-    <input class="in" id="lgPass" name="password" type="password" autocomplete="current-password" style="direction:ltr" required>
+    <div style="position:relative"><input class="in" id="lgPass" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;padding-left:48px" required>
+    <button type="button" id="eyeBtn" class="linkbtn" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:18px" aria-label="إظهار كلمة المرور">👁</button></div>
     <button class="btn" id="loginBtn" type="submit">دخول</button>
     <div class="err" id="loginErr"></div>
   </form>

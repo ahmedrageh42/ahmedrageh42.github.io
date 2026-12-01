@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -17,6 +17,9 @@ const ls = {
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
   del: k => localStorage.removeItem(k)
 };
+// Arabic/Persian digits -> 0-9 (Android Arabic keyboards type ١٢٣ instead of 123)
+const latinDigits = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+const cleanPass = v => latinDigits(v).trim();
 const normVeh = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
 const vehKey = v => normVeh(v).replace(/\s/g, '').toLowerCase();
 const money = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -188,10 +191,11 @@ async function initLoginScreen() {
   $('#lgPass').autocomplete = setup ? 'new-password' : 'current-password';
   $('#loginForm').dataset.setup = setup ? '1' : '';
 }
+$('#eyeBtn').onclick = () => { const i = $('#lgPass'); i.type = i.type === 'password' ? 'text' : 'password'; };
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   const btn = $('#loginBtn'); btn.disabled = true; $('#loginErr').textContent = '';
-  const username = $('#lgUser').value.trim().toLowerCase();
+  const username = latinDigits($('#lgUser').value).replace(/\s+/g, '').toLowerCase();
   const password = $('#lgPass').value;
   try {
     if (!navigator.onLine) throw new Error('يلزم اتصال بالإنترنت لتسجيل الدخول أول مرة');
@@ -199,7 +203,14 @@ $('#loginForm').addEventListener('submit', async e => {
       const r = await callAdmin({ action: 'bootstrap', setup_code: $('#setupCode').value, username, password, full_name: $('#setupName').value.trim() });
       if (r.error) throw new Error(r.error);
     }
-    const { data, error } = await sb.auth.signInWithPassword({ email: `${username}@${DOMAIN}`, password });
+    // try what was typed, then common phone-keyboard slips: Arabic digits, auto-capital first letter, extra spaces
+    const raw = password, c = cleanPass(raw);
+    const tries = [...new Set([raw, c, c.charAt(0).toLowerCase() + c.slice(1), c.charAt(0).toUpperCase() + c.slice(1)])].filter(Boolean);
+    let data, error;
+    for (const pw of tries) {
+      ({ data, error } = await sb.auth.signInWithPassword({ email: `${username}@${DOMAIN}`, password: pw }));
+      if (!error || !/invalid/i.test(error.message)) break;
+    }
     if (error) throw new Error(/invalid/i.test(error.message) ? 'اسم المستخدم أو كلمة المرور غير صحيحة' : /banned/i.test(error.message) ? 'هذا الحساب موقوف' : error.message);
     await loadProfile(data.user.id);
     if (!me.active) { await sb.auth.signOut(); throw new Error('هذا الحساب موقوف'); }
@@ -726,7 +737,7 @@ $('#chPassBtn').onclick = () => {
     <button class="btn" type="submit">حفظ</button><button class="btn sec" type="button" id="pc">إلغاء</button></form>`);
   $('#pc', s).onclick = closeSheet;
   $('#pf', s).onsubmit = async ev => {
-    ev.preventDefault(); const p = $('#np', s).value;
+    ev.preventDefault(); const p = cleanPass($('#np', s).value);
     if (p.length < 6) return toast('6 أحرف على الأقل');
     const { error } = await sb.auth.updateUser({ password: p });
     if (error) return toast('خطأ: ' + error.message);
@@ -817,7 +828,7 @@ function userSheet(u) {
     if (await save({ active: !u.active }, u.active ? 'تم إيقاف الحساب' : 'تم تفعيل الحساب ✓')) closeSheet();
   };
   $('#uPassBtn', s).onclick = async () => {
-    const r = await callAdmin({ action: 'reset_password', id: u.id, password: $('#uPass', s).value });
+    const r = await callAdmin({ action: 'reset_password', id: u.id, password: cleanPass($('#uPass', s).value) });
     if (r.error) return toast(r.error); toast('تم تغيير كلمة المرور ✓'); $('#uPass', s).value = '';
   };
 }
@@ -842,7 +853,7 @@ $('#addUserBtn').onclick = () => {
   $('#nSave', s).onclick = async () => {
     const role = $('#nRole', s).value, isA = role === 'admin';
     const perms = Object.fromEntries(PERMS.map(([k]) => [k, !isA && PRESETS[role].includes(k)]));
-    const r = await callAdmin({ action: 'create', full_name: $('#nName', s).value.trim(), username: $('#nUser', s).value.trim().toLowerCase(), password: $('#nPass', s).value, is_admin: isA, perms });
+    const r = await callAdmin({ action: 'create', full_name: $('#nName', s).value.trim(), username: latinDigits($('#nUser', s).value).replace(/\s+/g, '').toLowerCase(), password: cleanPass($('#nPass', s).value), is_admin: isA, perms });
     if (r.error) return toast(r.error);
     toast('تمت إضافة المستخدم ✓'); closeSheet(); loadUsers();
   };
