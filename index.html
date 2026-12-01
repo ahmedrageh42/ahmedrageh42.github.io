@@ -106,6 +106,16 @@ nav.tabs svg{width:24px;height:24px}
 .days{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--line)}
 .days.late{background:var(--exp);color:#fff}
 .from{color:var(--warn)}
+.rc-prev{display:flex;align-items:center;gap:10px;margin-top:8px}
+.rc-prev img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.rc-thumb{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:var(--bg);border:1px solid var(--line);margin:4px 0 8px;cursor:zoom-in}
+.viewer{position:fixed;inset:0;background:#000;z-index:40;display:flex;flex-direction:column}
+.viewer .vimg{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;touch-action:pinch-zoom}
+.viewer .vimg img{max-width:100%;max-height:100%;object-fit:contain}
+.viewer .vtop{display:flex;justify-content:space-between;padding:calc(var(--safe-t) + 8px) 14px 8px;color:#fff}
+.viewer .vtop button{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:20px;padding:8px 14px}
+.viewer .tx .mid div{white-space:normal}
+.viewer .vinfo{background:var(--card);color:var(--ink);padding:12px 16px calc(12px + var(--safe-b));border-radius:16px 16px 0 0;max-height:45vh;overflow:auto}
 .st{font-size:11px;padding:2px 8px;border-radius:10px;display:inline-block;margin-top:3px}
 .st.pending{background:rgba(183,121,31,.15);color:var(--warn)} .st.rejected{background:rgba(192,57,43,.12);color:var(--exp)}
 .tx.rej{opacity:.6} .tx.rej .amt{text-decoration:line-through}
@@ -171,14 +181,19 @@ nav.tabs button{position:relative}
         <label class="f">البند</label>
         <div class="chips" id="catChips"></div>
         <label class="f">🚗 رقم السيارة (اختياري)</label>
-        <input class="in" id="vehicle" list="vehDl" autocomplete="off" placeholder="مثال: ن ط ر 1234">
+        <input class="in" id="vehicle" list="vehDl" autocomplete="off">
         <datalist id="vehDl"></datalist>
         <div id="payFromBox" class="hidden">
           <label class="f">الدفع من</label>
           <select class="in" id="payFrom"></select>
         </div>
         <label class="f">البيان / سبب الصرف</label>
-        <textarea class="in" id="note" rows="2" placeholder="مثال: تغيير زيت وفلتر — ميكروباص 1234"></textarea>
+        <textarea class="in" id="note" rows="2"></textarea>
+        <label class="f">🧾 الفاتورة (اختياري)</label>
+        <div class="row" id="rcBtns"><button type="button" class="btn sec sm" id="rcCam">📷 تصوير</button><button type="button" class="btn sec sm" id="rcLib">🖼️ من الموبايل</button></div>
+        <input type="file" id="rcCamIn" accept="image/*" capture="environment" class="hidden">
+        <input type="file" id="rcLibIn" accept="image/*,application/pdf" class="hidden">
+        <div id="rcPrev" class="rc-prev hidden"><img id="rcImg" alt=""><span id="rcInfo" class="muted"></span><button type="button" class="linkbtn" id="rcDel" style="color:var(--exp)">✕ إزالة</button></div>
         <div class="when">
           <span id="whenTxt">الآن</span>
           <button class="linkbtn" id="whenToggle" type="button">تعديل التاريخ</button>

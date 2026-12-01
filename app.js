@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '1.4.2';
+const VERSION = '1.5.0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -82,6 +82,71 @@ const PRESETS = {
   'مشرف': ['view_own', 'view_all', 'view_totals', 'add_income', 'pay_treasury', 'backdate', 'edit_all', 'approve', 'auto_approve']
 };
 
+/* ---------- receipts: on-device store, compression, signed links ---------- */
+const idb = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('fleet', 1); r.onupgradeneeded = () => r.result.createObjectStore('blobs'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const run = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('blobs', mode); const rq = fn(t.objectStore('blobs')); t.oncomplete = () => res(rq.result); t.onerror = () => rej(t.error); }); };
+  return { get: k => run('readonly', st => st.get(k)), set: (k, v) => run('readwrite', st => st.put(v, k)), del: k => run('readwrite', st => st.delete(k)) };
+})();
+async function compressImage(file) {
+  if (file.type === 'application/pdf') { if (file.size > 5 * 1048576) throw new Error('الملف أكبر من 5 ميجا'); return file; }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('تعذّر قراءة الصورة')); i.src = url; });
+    const max = 1600, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.72));
+  } finally { URL.revokeObjectURL(url); }
+}
+const rcExt = b => b.type === 'application/pdf' ? 'pdf' : 'jpg';
+const signed = {};
+async function receiptUrl(path) {
+  const hit = signed[path]; if (hit && hit.exp > Date.now()) return hit.url;
+  const { data, error } = await sb.storage.from('receipts').createSignedUrl(path, 3600);
+  if (error) throw error;
+  signed[path] = { url: data.signedUrl, exp: Date.now() + 3300000 }; return data.signedUrl;
+}
+async function uploadReceipt(id, blob) {
+  const path = `${me.id}/${id}.${rcExt(blob)}`;
+  const { error } = await sb.storage.from('receipts').upload(path, blob, { upsert: true, contentType: blob.type || 'image/jpeg' });
+  if (error) throw error;
+  return path;
+}
+async function receiptSrc(t) {
+  if (t.receipt_path) return receiptUrl(t.receipt_path);
+  if (t.receipt_local) { const b = await idb.get('rc:' + t.id); return b ? URL.createObjectURL(b) : null; }
+  return null;
+}
+function openViewer(t, actions) {
+  const host = document.createElement('div'); host.className = 'viewer';
+  host.innerHTML = `<div class="vtop"><button id="vClose">✕ إغلاق</button><span>🧾 الفاتورة</span></div>
+    <div class="vimg" id="vImg"><span style="color:#fff">جارٍ التحميل…</span></div>
+    <div class="vinfo">${txRow(t)}${actions ? `<div class="apv" style="margin-top:8px"><button class="ok" id="vOk">✓ موافقة</button><button class="no" id="vNo">✗ رفض</button></div>` : ''}</div>`;
+  document.body.appendChild(host);
+  const close = () => host.remove();
+  $('#vClose', host).onclick = close;
+  receiptSrc(t).then(u => {
+    if (!u) { $('#vImg', host).innerHTML = '<span style="color:#fff">مفيش فاتورة</span>'; return; }
+    const pdf = (t.receipt_path || '').endsWith('.pdf');
+    $('#vImg', host).innerHTML = pdf ? `<a href="${u}" target="_blank" style="color:#fff;font-size:18px">📄 فتح ملف PDF</a>` : `<img src="${u}" alt="">`;
+  }).catch(e => { $('#vImg', host).innerHTML = `<span style="color:#fff">${esc(e.message)}</span>`; });
+  if (actions) {
+    $('#vOk', host).onclick = () => { close(); actions.ok(); };
+    $('#vNo', host).onclick = () => { close(); actions.no(); };
+  }
+}
+async function attachThumbs(box, list) {
+  for (const el of $$('[data-rc]', box)) {
+    const t = list.find(x => x.id === el.dataset.rc); if (!t) continue;
+    try { const u = await receiptSrc(t); if (!u) continue;
+      if ((t.receipt_path || '').endsWith('.pdf')) el.outerHTML = `<button class="btn sec sm" data-rcopen="${t.id}">📄 عرض الفاتورة (PDF)</button>`;
+      else { el.src = u; el.classList.remove('hidden'); }
+    } catch {}
+  }
+}
+
 /* ---------- offline queue + sync ---------- */
 const queue = () => ls.get('queue', []);
 const setQueue = q => { ls.set('queue', q); updateBadge(); };
@@ -95,9 +160,17 @@ async function flush() {
     if (!session) return;
     for (const item of q) {
       if (item.created_by !== session.user.id) continue;
-      const { error } = await sb.from('transactions').insert(item);
+      const row = { ...item }; delete row.receipt_local; delete row.receipt_ext;
+      if (item.receipt_local) {
+        try {
+          const b = await idb.get('rc:' + item.id);
+          if (b) row.receipt_path = await uploadReceipt(item.id, b);
+        } catch (e) { console.warn('receipt upload', e); toast('تعذّر رفع الفاتورة — هنحاول تاني'); break; }
+      }
+      const { error } = await sb.from('transactions').insert(row);
       if (!error || error.code === '23505') {
         setQueue(queue().filter(x => x.id !== item.id));
+        if (item.receipt_local) idb.del('rc:' + item.id).catch(() => {});
       } else { console.warn('sync error', error); toast('تعذّر رفع حركة: ' + error.message); break; }
     }
   } finally { syncing = false; updateBadge(); }
@@ -391,7 +464,7 @@ function renderCats() {
 }
 let whenTimer;
 function resetForm() {
-  $('#amt').value = ''; $('#note').value = ''; $('#vehicle').value = ''; cat = null; customWhen = false; delete $('#payFrom').dataset.touched; updatePayFrom();
+  $('#amt').value = ''; $('#note').value = ''; $('#vehicle').value = ''; setReceipt(null); cat = null; customWhen = false; delete $('#payFrom').dataset.touched; updatePayFrom();
   $('#whenInput').classList.add('hidden'); $('#whenToggle').textContent = 'تعديل التاريخ';
   renderCats(); tickWhen();
   clearInterval(whenTimer); whenTimer = setInterval(tickWhen, 20000);
@@ -404,7 +477,21 @@ $('#whenToggle').onclick = () => {
   if (customWhen) { $('#whenInput').value = toLocalInput(new Date()); $('#whenTxt').textContent = 'تاريخ مخصّص'; } else tickWhen();
 };
 $('#payFrom').onchange = () => { $('#payFrom').dataset.touched = '1'; };
-$('#saveBtn').onclick = () => {
+let rcBlob = null;
+function setReceipt(b) {
+  rcBlob = b;
+  $('#rcPrev').classList.toggle('hidden', !b); $('#rcBtns').classList.toggle('hidden', !!b);
+  if (b) { $('#rcImg').src = b.type === 'application/pdf' ? 'icon-192.png' : URL.createObjectURL(b); $('#rcInfo').textContent = `${b.type === 'application/pdf' ? 'PDF' : 'صورة'} • ${Math.round(b.size / 1024)} KB`; }
+}
+const pickReceipt = async e => {
+  const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+  try { setReceipt(await compressImage(f)); } catch (err) { toast(err.message); }
+};
+$('#rcCam').onclick = () => $('#rcCamIn').click();
+$('#rcLib').onclick = () => $('#rcLibIn').click();
+$('#rcCamIn').onchange = pickReceipt; $('#rcLibIn').onchange = pickReceipt;
+$('#rcDel').onclick = () => setReceipt(null);
+$('#saveBtn').onclick = async () => {
   const amount = parseAmount($('#amt').value);
   if (!amount) { toast('اكتب المبلغ'); $('#amt').focus(); return; }
   if (!cat) { toast('اختر البند'); return; }
@@ -414,6 +501,10 @@ $('#saveBtn').onclick = () => {
     custody_id: kind === 'expense' && $('#payFrom').value ? $('#payFrom').value : null };
   if (kind === 'expense' && !item.custody_id && !P('pay_treasury')) { toast('مفيش عهدة معاك — كلّم المدير'); return; }
   if (kind === 'income' && !P('add_income')) { toast('ليس لديك صلاحية تسجيل وارد'); return; }
+  if (rcBlob) {
+    try { await idb.set('rc:' + item.id, rcBlob); item.receipt_local = true; item.receipt_ext = rcExt(rcBlob); }
+    catch { toast('تعذّر حفظ الفاتورة على الجهاز'); return; }
+  }
   setQueue([...queue(), item]);
   toast(!navigator.onLine ? 'تم الحفظ على الجهاز — سيُرفع عند الاتصال' : P('auto_approve') ? 'تم الحفظ ✓' : 'تم الإرسال ✓ — بانتظار موافقة المدير');
   if (item.vehicle && !vehicles.includes(item.vehicle)) { vehicles.unshift(item.vehicle); ls.set('vehicles', vehicles); renderVehicles(); }
@@ -443,14 +534,14 @@ function txRow(t) {
   return `<div class="tx ${t.status === 'rejected' ? 'rej' : ''}" data-id="${t.id}">
     <div class="ic ${t.kind}">${t.kind === 'income' ? '+' : '−'}</div>
     <div class="mid"><div>${esc(t.category || '')}${t.vehicle ? ' • 🚗 ' + esc(t.vehicle) : ''}${t.note ? ' — ' + esc(t.note) : ''}</div>
-      <small>${fmtDT(t.occurred_at)}${who ? ' • 👤 ' + esc(who) : ''}${t.custody_id ? ' • <span class="from">من عهدة ' + esc(custodyName(t.custody_id)) + '</span>' : ''}</small>${st}</div>
+      <small>${fmtDT(t.occurred_at)}${t.receipt_path || t.receipt_local ? ' • 🧾' : ''}${who ? ' • 👤 ' + esc(who) : ''}${t.custody_id ? ' • <span class="from">من عهدة ' + esc(custodyName(t.custody_id)) + '</span>' : ''}</small>${st}</div>
     <div class="amt ${t.kind}">${t.kind === 'income' ? '+' : '−'}${money(t.amount)}</div></div>`;
 }
 function bindRows(box, list) {
   $$('.tx', box).forEach(el => el.onclick = () => {
     const t = list.find(x => x.id === el.dataset.id); if (!t) return;
     if (t._p) return editPending(t);
-    if (can.editTx(t)) editTx(t); else toast('ليس لديك صلاحية التعديل');
+    if (can.editTx(t)) editTx(t); else if (t.receipt_path) openViewer(t); else toast('ليس لديك صلاحية التعديل');
   });
 }
 
@@ -549,7 +640,10 @@ async function loadApprovals() {
   box.innerHTML = `<div class="card" style="border:2px solid var(--warn)">
     <div class="row" style="justify-content:space-between"><b>⏳ بانتظار موافقتك (${pendingRows.length}) — ${money(tot)} ج</b>
     ${pendingRows.length > 1 ? '<button class="btn sm" id="apAll" style="flex:none;background:var(--inc)">موافقة على الكل</button>' : ''}</div>
-    ${pendingRows.map(r => txRow(r) + `<div class="apv" data-id="${r.id}"><button class="ok">✓ موافقة</button><button class="no">✗ رفض</button></div>`).join('')}</div>`;
+    ${pendingRows.map(r => txRow(r) + (r.receipt_path ? `<img class="rc-thumb hidden" data-rc="${r.id}" alt="الفاتورة">` : '<div class="muted" style="font-size:12px;margin:-4px 0 6px">بدون فاتورة</div>') + `<div class="apv" data-id="${r.id}"><button class="ok">✓ موافقة</button><button class="no">✗ رفض</button></div>`).join('')}</div>`;
+  const rejectOne = id => { const why = prompt('سبب الرفض (اختياري):', ''); if (why !== null) setStatus([id], 'rejected', why); };
+  attachThumbs(box, pendingRows).then(() => $$('[data-rcopen]', box).forEach(b => b.onclick = () => { const r = pendingRows.find(x => x.id === b.dataset.rcopen); openViewer(r, { ok: () => setStatus([r.id], 'approved'), no: () => rejectOne(r.id) }); }));
+  $$('[data-rc]', box).forEach(img => img.onclick = () => { const r = pendingRows.find(x => x.id === img.dataset.rc); openViewer(r, { ok: () => setStatus([r.id], 'approved'), no: () => rejectOne(r.id) }); });
   $$('.apv', box).forEach(el => {
     $('.ok', el).onclick = () => setStatus([el.dataset.id], 'approved');
     $('.no', el).onclick = () => { const why = prompt('سبب الرفض (اختياري):', '') ; if (why === null) return; setStatus([el.dataset.id], 'rejected', why); };
@@ -598,7 +692,12 @@ function bindKindSeg(s, t) {
   sync();
 }
 function editTx(t) {
-  const s = sheet(`<h3>تعديل حركة</h3>${txForm(t)}
+  const s = sheet(`<h3>تعديل حركة</h3>
+    <div class="sec-title" style="margin-top:0">🧾 الفاتورة</div>
+    ${t.receipt_path ? `<img class="rc-thumb hidden" data-rc="${t.id}" alt="الفاتورة">` : '<p class="muted" style="margin:0 0 6px">بدون فاتورة</p>'}
+    <div class="row"><button type="button" class="btn sec sm" id="eRcCam">📷 ${t.receipt_path ? 'تصوير بديلة' : 'تصوير'}</button><button type="button" class="btn sec sm" id="eRcLib">🖼️ من الموبايل</button></div>
+    <input type="file" id="eRcCamIn" accept="image/*" capture="environment" class="hidden"><input type="file" id="eRcLibIn" accept="image/*,application/pdf" class="hidden">
+    ${txForm(t)}
     <p class="muted">أضيفت بواسطة ${esc(people[t.created_by] || (t.created_by === me.id ? me.full_name : '—'))} في ${fmtDT(t.created_at)}${t.updated_at ? '<br>آخر تعديل: ' + fmtDT(t.updated_at) : ''}</p>
     ${t.status === 'pending' ? '<p class="st pending">⏳ بانتظار الموافقة</p>' : t.status === 'rejected' ? '<p class="st rejected">✗ مرفوضة' + (t.reject_reason ? ': ' + esc(t.reject_reason) : '') + '</p>' : t.approved_by && people[t.approved_by] ? '<p class="muted">✓ اعتمدها ' + esc(people[t.approved_by]) + ' ' + fmtDT(t.approved_at) + '</p>' : ''}
     ${can.approve() && t.status !== 'approved' ? '<div class="apv"><button class="ok" id="eAp">✓ موافقة</button>' + (t.status === 'pending' ? '<button class="no" id="eRj">✗ رفض</button>' : '') + '</div>' : ''}
@@ -608,6 +707,21 @@ function editTx(t) {
     <button class="btn sec" id="eClose">إغلاق</button>`);
   bindKindSeg(s, t);
   $('#eClose', s).onclick = closeSheet;
+  attachThumbs(s, [t]).then(() => $$('[data-rcopen]', s).forEach(b => b.onclick = () => openViewer(t)));
+  $$('[data-rc]', s).forEach(img => img.onclick = () => openViewer(t));
+  const eRc = async e => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    if (!navigator.onLine) return toast('رفع الفاتورة يحتاج اتصال بالإنترنت');
+    try {
+      toast('جارٍ رفع الفاتورة…');
+      const path = await uploadReceipt(t.id, await compressImage(f));
+      const { error } = await sb.from('transactions').update({ receipt_path: path }).eq('id', t.id);
+      if (error) throw error;
+      delete signed[path]; toast('تم حفظ الفاتورة ✓'); closeSheet(); refreshCurrent(); loadApprovals();
+    } catch (err) { toast('خطأ: ' + err.message); }
+  };
+  $('#eRcCam', s).onclick = () => $('#eRcCamIn', s).click(); $('#eRcLib', s).onclick = () => $('#eRcLibIn', s).click();
+  $('#eRcCamIn', s).onchange = eRc; $('#eRcLibIn', s).onchange = eRc;
   if ($('#eAp', s)) $('#eAp', s).onclick = () => setStatus([t.id], 'approved');
   if ($('#eRj', s)) $('#eRj', s).onclick = () => { const why = prompt('سبب الرفض (اختياري):', ''); if (why !== null) setStatus([t.id], 'rejected', why); };
   $('#eSave', s).onclick = async () => {
@@ -660,7 +774,7 @@ $('#exportBtn').onclick = async () => {
   if (b && b[0]) opening = +b[0].balance;
   const fsx = $('#fStatus').value, running = !fk && !fc && !$('#fUser').value && !$('#fText').value.trim() && fsx === 'approved';
   let bal = opening;
-  const head = ['التاريخ', 'الوقت', 'النوع', 'البند', 'رقم السيارة', 'البيان', 'وارد', 'منصرف'].concat(running ? ['الرصيد'] : []).concat(['من عهدة', 'الحساب (أضيف بواسطة)', 'الحالة', 'اعتمد بواسطة']);
+  const head = ['التاريخ', 'الوقت', 'النوع', 'البند', 'رقم السيارة', 'البيان', 'وارد', 'منصرف'].concat(running ? ['الرصيد'] : []).concat(['من عهدة', 'الحساب (أضيف بواسطة)', 'الحالة', 'اعتمد بواسطة', 'فاتورة']);
   const data = [head];
   if (running) data.push(['', '', '', 'رصيد أول المدة', '', '', '', '', opening, '', '', '', '']);
   rows.forEach(r => {
@@ -669,7 +783,7 @@ $('#exportBtn').onclick = async () => {
     const line = [toDateInput(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`, r.kind === 'income' ? 'وارد' : 'مصروف', r.category || '', r.vehicle || '', r.note || '',
       r.kind === 'income' ? +r.amount : '', r.kind === 'expense' ? +r.amount : ''];
     if (running) line.push(Math.round(bal * 100) / 100);
-    line.push(r.custody_id ? custodyName(r.custody_id) : '', people[r.created_by] || '', { approved: 'معتمدة', pending: 'بانتظار الموافقة', rejected: 'مرفوضة' }[r.status] || '', people[r.approved_by] || '');
+    line.push(r.custody_id ? custodyName(r.custody_id) : '', people[r.created_by] || '', { approved: 'معتمدة', pending: 'بانتظار الموافقة', rejected: 'مرفوضة' }[r.status] || '', people[r.approved_by] || '', r.receipt_path ? 'نعم' : '');
     data.push(line);
   });
   const inc = rows.filter(r => r.kind === 'income' && r.status === 'approved').reduce((s, r) => s + +r.amount, 0);
