@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -143,12 +143,12 @@ function openViewer(t, actions) {
   host.innerHTML = `<div class="vtop"><button id="vClose">✕ إغلاق</button><span>🧾 الفاتورة</span></div>
     <div class="vimg" id="vImg"><span style="color:#fff">جارٍ التحميل…</span></div>
     <div class="vinfo">${txRow(t)}${actions ? `<div class="apv" style="margin-top:8px"><button class="ok" id="vOk">✓ موافقة</button><button class="no" id="vNo">✗ رفض</button></div>` : ''}
-      ${actions ? '' : '<button class="btn sec" id="vPrint" style="margin-top:4px">🖨️ طباعة</button>'}
+      ${actions ? '' : '<button class="btn sec" id="vPrint" style="margin-top:4px">🖨️ طباعة / PDF</button>'}
       ${can.admin() && t.receipt_path ? `<button class="btn ${actions ? '' : 'red'}" id="vOkDel" style="margin-top:4px">${actions ? '✓ موافقة ومسح الصورة' : '🗑️ مسح صورة الفاتورة'}</button>` : ''}</div>`;
   document.body.appendChild(host);
   const close = () => host.remove();
   $('#vClose', host).onclick = close;
-  if ($('#vPrint', host)) $('#vPrint', host).onclick = () => { close(); printVoucher(t); };
+  if ($('#vPrint', host)) $('#vPrint', host).onclick = () => { close(); outChooser(() => printVoucher(t)); };
   receiptSrc(t).then(u => {
     if (!u) { $('#vImg', host).innerHTML = '<span style="color:#fff">مفيش فاتورة</span>'; return; }
     const pdf = (t.receipt_path || '').endsWith('.pdf');
@@ -755,11 +755,11 @@ function editTx(t) {
     ${can.approve() && t.status !== 'approved' ? '<div class="apv"><button class="ok" id="eAp">✓ موافقة</button>' + (t.status === 'pending' ? '<button class="no" id="eRj">✗ رفض</button>' : '') + '</div>' : ''}
     <button class="btn" id="eSave">حفظ التعديل</button>
     ${can.admin() ? '<button class="btn sec" id="eHist">سجل تعديلات هذه الحركة</button><div id="eHistBox"></div>' : ''}
-    <button class="btn sec" id="ePrint">🖨️ طباعة ${t.kind === 'income' ? 'إيصال' : 'إذن صرف'}</button>
+    <button class="btn sec" id="ePrint">🖨️ طباعة / PDF ${t.kind === 'income' ? 'إيصال' : 'إذن صرف'}</button>
     <button class="btn red" id="eDel">حذف الحركة</button>
     <button class="btn sec" id="eClose">إغلاق</button>`);
   bindKindSeg(s, t);
-  $('#ePrint', s).onclick = () => printVoucher(t);
+  $('#ePrint', s).onclick = () => outChooser(() => printVoucher(t));
   $('#eClose', s).onclick = closeSheet;
   attachThumbs(s, [t]).then(() => $$('[data-rcopen]', s).forEach(b => b.onclick = () => openViewer(t)));
   $$('[data-rc]', s).forEach(img => img.onclick = () => openViewer(t));
@@ -822,17 +822,83 @@ function auditRow(a) {
 
 /* ---------- printing ---------- */
 const ST_AR = { approved: 'معتمدة', pending: 'بانتظار الموافقة', rejected: 'مرفوضة' };
+let outMode = 'print';
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const loadScript = src => new Promise((res, rej) => { if ([...document.scripts].some(x => x.src === src && x.dataset.ok)) return res(); const sc = document.createElement('script'); sc.src = src; sc.onload = () => { sc.dataset.ok = 1; res(); }; sc.onerror = () => rej(new Error('تعذّر تحميل أداة PDF — اتأكد من النت')); document.head.appendChild(sc); });
+const repHead = (title, sub) => `<div class="p-head"><img src="icon-192.png" alt=""><div><h1>${esc(title)}</h1><div class="meta">${sub ? esc(sub) + ' • ' : ''}حسابات المركبات • طُبع بواسطة ${esc(me?.full_name || '')} • ${fmtDT(new Date())}</div></div></div>`;
+async function imgsReady(root) { await Promise.all($$('img', root).map(i => i.complete && i.naturalWidth ? 0 : new Promise(r => { i.onload = i.onerror = r; }))); }
 async function printDoc(title, sub, body) {
-  let a = $('#printArea'); if (!a) { a = document.createElement('div'); a.id = 'printArea'; document.body.appendChild(a); }
-  a.innerHTML = `<div class="p-head"><img src="icon-192.png" alt=""><div><h1>${esc(title)}</h1><div class="meta">${sub ? esc(sub) + ' • ' : ''}حسابات المركبات • طُبع بواسطة ${esc(me?.full_name || '')} • ${fmtDT(new Date())}</div></div></div>${body}`;
-  await Promise.all($$('img', a).map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
-  setTimeout(() => { window.print(); }, 150);
+  // installed app on a phone can't open the print dialog -> build a PDF and open the share sheet (it has Print)
+  if (outMode === 'pdf' || isStandalone() || isIOS()) return makePdf(title, sub, body, outMode !== 'pdf');
+  let a = $('#printArea'); if (!a) { a = document.createElement('div'); a.id = 'printArea'; a.className = 'rep'; document.body.appendChild(a); }
+  a.innerHTML = repHead(title, sub) + body;
+  await imgsReady(a);
+  setTimeout(() => window.print(), 150);
 }
 window.addEventListener('afterprint', () => { const a = $('#printArea'); if (a) a.innerHTML = ''; });
+async function makePdf(title, sub, body, forPrint) {
+  toast('جارٍ تجهيز ملف PDF…');
+  await Promise.all([loadScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'), loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js')]);
+  const st = document.createElement('div'); st.id = 'pdfStage'; st.className = 'rep';
+  st.innerHTML = repHead(title, sub) + body;
+  document.body.appendChild(st);
+  try {
+    await imgsReady(st);
+    const W = st.offsetWidth, pageH = Math.floor(W * 297 / 210);
+    const top0 = st.getBoundingClientRect().top;
+    // cut pages only between rows / blocks, never through them
+    const cuts = [...new Set($$('tr, h2, .kv, .sign, p, .p-head, img', st).map(e => Math.round(e.getBoundingClientRect().top - top0)))].sort((a, b) => a - b);
+    const total = st.scrollHeight, pages = [];
+    let y = 0;
+    const M = 40; // top/bottom margin on continuation pages
+    while (y < total - 2) {
+      let end = y + pageH - (pages.length ? 2 * M : M);
+      if (end < total) { const c = cuts.filter(v => v > y + 80 && v <= end).pop(); if (c) end = c; }
+      pages.push([y, Math.min(end, total)]); y = end;
+    }
+    const canvas = await html2canvas(st, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+    const k = canvas.width / W;
+    const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    pages.forEach(([a, b], i) => {
+      const c = document.createElement('canvas'); c.width = canvas.width; c.height = Math.round(pageH * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      const dy = i ? Math.round(M * k) : 0;
+      g.drawImage(canvas, 0, Math.round(a * k), canvas.width, Math.round((b - a) * k), 0, dy, canvas.width, Math.round((b - a) * k));
+      if (i) pdf.addPage();
+      pdf.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297);
+      pdf.setFontSize(8); pdf.setTextColor(150); pdf.text(`${i + 1} / ${pages.length}`, 105, 292, { align: 'center' });
+    });
+    const name = `${title.replace(/[\\/:*?"<>|]/g, '-')} ${toDateInput(new Date())}.pdf`;
+    const file = new File([pdf.output('blob')], name, { type: 'application/pdf' });
+    window.__lastPdf = file;
+    if (navigator.maxTouchPoints > 0 && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const u = URL.createObjectURL(file);
+    if (forPrint) { window.open(u, '_blank'); }
+    else { const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+    setTimeout(() => URL.revokeObjectURL(u), 120000);
+  } catch (e) { toast('خطأ: ' + e.message); }
+  finally { st.remove(); }
+}
+// one button -> choose print or PDF
+function outChooser(fn) {
+  const mobile = isStandalone() || isIOS();
+  const s = sheet(`<h3>طباعة / PDF</h3>
+    <button class="btn" id="oPrint">🖨️ طباعة</button>
+    <button class="btn sec" id="oPdf">📄 حفظ أو مشاركة PDF</button>
+    <button class="btn sec" id="oX">إلغاء</button>
+    ${mobile ? '<p class="muted center" style="margin-top:10px">على الموبايل بيتعمل ملف PDF وتفتح شاشة المشاركة — منها تختار "طباعة" أو تحفظه في الملفات أو تبعته واتساب.</p>' : ''}`);
+  $('#oX', s).onclick = closeSheet;
+  $('#oPrint', s).onclick = () => { closeSheet(); outMode = 'print'; fn(); };
+  $('#oPdf', s).onclick = () => { closeSheet(); outMode = 'pdf'; fn(); };
+}
 const signRow = (...who) => `<div class="sign">${who.map(w => `<div>${w}</div>`).join('')}</div>`;
 function periodLabel(from, to) { return `من ${toDateInput(from)} إلى ${toDateInput(new Date(to - 86400000))}`; }
 
-$('#printListBtn').onclick = async () => {
+$('#printListBtn').onclick = () => outChooser(printList);
+async function printList() {
   const { from, to } = range();
   const rows = lastRows.filter(r => !r._p).slice().sort((a, b) => new Date(a.occurred_at) - new Date(b.occurred_at));
   if (!rows.length) return toast('مفيش حركات للطباعة');
@@ -862,7 +928,8 @@ $('#printListBtn').onclick = async () => {
     ${signRow('المُعِد', 'المراجع', 'المدير')}`);
 };
 
-$('#printCashBtn').onclick = async () => {
+$('#printCashBtn').onclick = () => outChooser(printCash);
+async function printCash() {
   const c = ls.get('cash', null);
   if (!c) return toast('افتح صفحة الخزنة وهي متصلة الأول');
   const open = openCustodies();
@@ -892,7 +959,7 @@ async function printCustody(c, txs) {
 
 async function printVoucher(t) {
   let img = '';
-  if (t.receipt_path && !t.receipt_path.endsWith('.pdf')) { try { img = `<h2>صورة الفاتورة</h2><img class="rcimg" src="${await receiptUrl(t.receipt_path)}" alt="">`; } catch {} }
+  if (t.receipt_path && !t.receipt_path.endsWith('.pdf')) { try { img = `<h2>صورة الفاتورة</h2><img class="rcimg" crossorigin="anonymous" src="${await receiptUrl(t.receipt_path)}" alt="">`; } catch {} }
   await printDoc(t.kind === 'income' ? 'إيصال وارد' : 'إذن صرف', 'رقم ' + t.id.slice(0, 8).toUpperCase(), `
     <table><tbody>
       <tr><th style="width:30%">المبلغ</th><td><b style="font-size:14pt">${money(t.amount)} جنيه</b></td></tr>
@@ -1330,11 +1397,11 @@ async function custodySheet(c) {
       <p class="muted" id="cDiff"></p>
       <button class="btn" id="cSettle">تسوية وإغلاق العهدة</button>` : `<button class="btn sec" id="cReopen">إعادة فتح العهدة</button>`}
     ${can.custody() ? '<button class="btn sec" id="cEdit">تعديل بيانات العهدة</button><button class="btn red" id="cDel">حذف العهدة</button>' : ''}
-    <button class="btn sec" id="cPrint">🖨️ طباعة كشف العهدة</button>
+    <button class="btn sec" id="cPrint">🖨️ طباعة / PDF كشف العهدة</button>
     <button class="btn sec" id="cX">إغلاق</button>`);
   $('#cX', s).onclick = closeSheet;
   const { data: txs } = await sb.from('transactions').select('*').eq('custody_id', c.id).eq('deleted', false).order('occurred_at');
-  $('#cPrint', s).onclick = () => { closeSheet(); printCustody(c, txs || []); };
+  $('#cPrint', s).onclick = () => { closeSheet(); outChooser(() => printCustody(c, txs || [])); };
   $('#cTx', s).innerHTML = (txs || []).length ? txs.map(txRow).join('') : 'لا توجد مصروفات مسجّلة على هذه العهدة بعد';
   if ($('#cRet', s)) {
     const diff = () => { const r = parseAmount($('#cRet', s).value), d = +c.remaining - r;
