@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '1.6.0';
+const VERSION = '2.0.0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -20,6 +20,11 @@ const ls = {
 // Arabic/Persian digits -> 0-9 (Android Arabic keyboards type ١٢٣ instead of 123)
 const latinDigits = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const cleanPass = v => latinDigits(v).trim();
+const CAT_ICONS = [[/ميكانيكا/, '🔧'], [/دوكو/, '🎨'], [/سمكر/, '🔨'], [/عفش/, '⚙️'], [/كاوتش|إطار/, '🛞'], [/بطاري/, '🔋'], [/زيت|زيوت/, '🛢️'], [/فلتر|فلاتر/, '🧪'], [/كهرب/, '⚡'], [/وقود|بنزين|سولار/, '⛽'], [/إنشاء|انشاء/, '🏗️'], [/معدات/, '🛠️'], [/مياه|حمام/, '🚿'], [/غسيل/, '🧽'], [/قطع/, '📦'], [/عهدة|تسوية|إيراد|وارد/, '💰']];
+const TILE_COLORS = [['#EAF1FF', '#2F6BFF'], ['#FFF5DF', '#E09A00'], ['#E7F7EF', '#1FA971'], ['#F1ECFF', '#7A5AF8'], ['#FFECEC', '#E5484D'], ['#E6F6FB', '#0EA5C6']];
+const catIcon = (name, k) => (CAT_ICONS.find(([re]) => re.test(name || '')) || [0, k === 'income' ? '💰' : '🧾'])[1];
+const catStyle = name => { let h = 0; for (const ch of String(name || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const [bg] = TILE_COLORS[h % TILE_COLORS.length]; return `background:${bg}`; };
+const initials = n => String(n || '؟').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 const normVeh = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
 const vehKey = v => normVeh(v).replace(/\s/g, '').toLowerCase();
 const money = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -253,7 +258,7 @@ function renderCustodyAlert() {
       ${open.map(c => `${esc(c.holder)}: ${money(c.remaining)} ج — منذ ${daysSince(c.given_at)} يوم${daysSince(c.given_at) >= alertDays ? ' ⚠️' : ''}`).join('<br>')}</div>`;
   }
   box.innerHTML = html;
-  if ($('#alertBox')) $('#alertBox').onclick = () => go(can.treasury() ? 'cash' : 'add');
+  if ($('#alertBox')) $('#alertBox').onclick = () => go(can.treasury() || can.custody() ? 'cash' : 'home');
   if ($('#pendAlert')) $('#pendAlert').onclick = () => go('list');
 }
 function renderPayFrom(sel, current) {
@@ -373,7 +378,7 @@ async function bioVerify() {
 async function showLock() {
   show('lock');
   $('#unlockBtn').onclick = async () => {
-    try { await bioVerify(); sessionStorage.setItem('unlocked', '1'); show('app'); go('add', true); resetForm(); refreshAll().then(ok => { if (ok !== false) { refreshCurrent(); flush(); } }); }
+    try { await bioVerify(); sessionStorage.setItem('unlocked', '1'); show('app'); go('home', true); resetForm(); refreshAll().then(ok => { if (ok !== false) { refreshCurrent(); flush(); } }); }
     catch { toast('لم يتم التحقق — حاول مرة أخرى'); }
   };
   $('#lockLogout').onclick = logout;
@@ -420,14 +425,16 @@ function refreshAll() {
 }
 async function startApp() {
   prepApp();
-  show('app'); go('add', true); resetForm();
+  show('app'); go('home', true); resetForm();
   if (await refreshAll() === false) return;
   refreshCurrent(); flush();
 }
 function applyPerms() {
   $('#meName').textContent = me?.full_name || '';
+  $('#meAvatar').textContent = initials(me?.full_name || me?.username);
+  $('#meSince').textContent = me?.created_at ? 'عضو منذ ' + new Date(me.created_at).toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' }) : '';
   $('#meUser').textContent = me?.username || '';
-  $('#meRole').textContent = can.admin() ? 'مدير' : can.approve() ? 'مشرف' : 'مستخدم';
+  $('#meRole').textContent = can.admin() ? 'مدير كامل' : can.approve() ? 'مشرف' : 'مستخدم';
   $('#adminArea').classList.toggle('hidden', !can.admin());
   $('#cashTab').classList.toggle('hidden', !(can.treasury() || can.custody()));
   $('.tabs [data-v="list"]').classList.toggle('hidden', !can.list());
@@ -436,6 +443,7 @@ function applyPerms() {
   $('#whenToggle').classList.toggle('hidden', !P('backdate'));
   $('#kpiBox').classList.toggle('hidden', !can.totals());
   $('#cashTop').classList.toggle('hidden', !can.treasury());
+  $('#chartBox').classList.toggle('hidden', !can.treasury());
   $('#addCustodyBtn').classList.toggle('hidden', !can.custody());
   $('#fUser').classList.toggle('hidden', !can.viewAll());
   if (can.pendingOnly()) { $('#fStatus').value = 'all'; $('#fStatus').classList.add('hidden'); } else $('#fStatus').classList.remove('hidden');
@@ -444,23 +452,39 @@ function applyPerms() {
   $('.tabs [data-v="list"]').lastChild.textContent = can.viewAll() ? 'الحركات' : 'حركاتي';
 }
 
+/* ---------- home hero ---------- */
+function renderHomeHero() {
+  const box = $('#homeHero');
+  if (can.treasury()) {
+    const c = ls.get('cash', null);
+    box.innerHTML = `<div class="home-hero" id="heroCard"><small>رصيد الخزنة</small><div class="big">${c ? money(c.cash) : '—'} <small style="font-size:16px">ج</small></div>
+      <div class="mini"><div><small>مصروفات الشهر</small><b>${c ? money(c.mExp) : '—'}</b></div><div><small>مع الأفراد</small><b>${c ? money(c.custody_out) : '—'}</b></div><div><small>وارد الشهر</small><b>${c ? money(c.mInc) : '—'}</b></div></div></div>`;
+    $('#heroCard').onclick = () => go('cash');
+    if (!c || Date.now() - new Date(c.at).getTime() > 60000) loadCashData().then(renderHomeHero).catch(() => {});
+  } else box.innerHTML = '';
+}
+$('#seeAll').onclick = () => go('list');
+$('#goList').onclick = () => go('list');
+
 /* ---------- navigation ---------- */
 let view = 'add';
-const titles = { add: 'إضافة حركة', list: 'الحركات والتقارير', cash: 'الخزنة والعُهد', set: 'الإعدادات' };
+const titles = { home: 'الرئيسية', add: 'حركة جديدة', list: 'الحركات', cash: 'الخزنة', set: 'حسابي' };
 function go(v, noFetch) {
-  if (v === 'cash' && !(can.treasury() || can.custody())) v = 'add';
-  if (v === 'list' && !can.list()) v = 'add';
+  if (v === 'cash' && !(can.treasury() || can.custody())) v = 'home';
+  if (v === 'list' && !can.list()) v = 'home';
   view = v;
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  ['add', 'list', 'cash', 'set'].forEach(x => $('#v-' + x).classList.toggle('hidden', x !== v));
-  $('#title').textContent = v === 'list' && !can.viewAll() ? 'حركاتي' : titles[v];
+  ['home', 'add', 'list', 'cash', 'set'].forEach(x => $('#v-' + x).classList.toggle('hidden', x !== v));
+  $('#title').textContent = v === 'home' ? `أهلًا، ${(me?.full_name || '').split(' ')[0]} 👋` : v === 'list' && !can.viewAll() ? 'حركاتي' : titles[v];
+  document.querySelector('header.top').classList.toggle('hidden', v === 'cash' && can.treasury());
   window.scrollTo(0, 0);
   if (!noFetch) refreshCurrent();
 }
 $$('.tabs button').forEach(b => b.onclick = () => go(b.dataset.v));
 function refreshCurrent() {
   if (!me || $('#app').classList.contains('hidden')) return;
-  if (view === 'add') { loadRecent(); loadCustodies().then(() => { updatePayFrom(); renderCustodyAlert(); }); }
+  if (view === 'home') { renderHomeHero(); loadRecent(); loadCustodies().then(() => { renderCustodyAlert(); }); }
+  if (view === 'add') loadCustodies().then(() => updatePayFrom());
   if (view !== 'list') loadApprovals();
   if (view === 'cash') loadCash();
   if (view === 'list') loadList();
@@ -476,7 +500,7 @@ $$('#kindSeg button').forEach(b => b.onclick = () => {
 function catsFor(k) { return cats.filter(c => c.active && (c.kind === k || c.kind === 'both')); }
 function renderCats() {
   const box = $('#catChips');
-  box.innerHTML = catsFor(kind).map(c => `<button type="button" class="chip ${cat === c.name ? 'on' : ''}" data-c="${esc(c.name)}">${esc(c.name)}</button>`).join('')
+  box.innerHTML = catsFor(kind).map(c => `<button type="button" class="chip ${cat === c.name ? 'on' : ''}" data-c="${esc(c.name)}"><span>${catIcon(c.name, c.kind)}</span>${esc(c.name)}</button>`).join('')
     || '<span class="muted">لا توجد بنود</span>';
   $$('.chip', box).forEach(ch => ch.onclick = () => { cat = cat === ch.dataset.c ? null : ch.dataset.c; renderCats(); });
   // filter select in list
@@ -530,7 +554,7 @@ $('#saveBtn').onclick = async () => {
   setQueue([...queue(), item]);
   toast(!navigator.onLine ? 'تم الحفظ على الجهاز — سيُرفع عند الاتصال' : P('auto_approve') ? 'تم الحفظ ✓' : 'تم الإرسال ✓ — بانتظار موافقة المدير');
   if (item.vehicle && !vehicles.includes(item.vehicle)) { vehicles.unshift(item.vehicle); ls.set('vehicles', vehicles); renderVehicles(); }
-  resetForm(); loadRecent(); flush();
+  resetForm(); go('home'); flush();
 };
 async function loadRecent() {
   const pend = queue().slice().reverse();
@@ -543,7 +567,8 @@ async function loadRecent() {
     if (data) { rows = data; ls.set('recent', rows); }
   }
   if (can.pendingOnly()) rows = rows.filter(r => r.status !== 'approved');
-  $('#recentTitle').textContent = can.pendingOnly() ? 'حركاتك اللي مستنية الموافقة' : 'آخر ما سجّلته هذا الشهر';
+  $('#recentTitle').textContent = can.pendingOnly() ? 'حركاتك اللي مستنية الموافقة' : 'آخر حركاتك هذا الشهر';
+  $('#seeAll').classList.toggle('hidden', !can.list());
   const all = [...pend.map(x => ({ ...x, _p: 1 })), ...rows.filter(r => !pend.some(p => p.id === r.id))].slice(0, can.pendingOnly() ? 50 : 6);
   $('#recentList').innerHTML = all.length ? all.map(txRow).join('') : (can.pendingOnly() ? '<div class="empty">مفيش حركات مستنية الموافقة ✓</div>' : '<div class="empty">لا توجد حركات بعد</div>');
   bindRows($('#recentList'), all);
@@ -554,7 +579,7 @@ function txRow(t) {
     : t.status === 'pending' ? '<span class="st pending">⏳ بانتظار موافقة المدير</span>'
     : t.status === 'rejected' ? `<span class="st rejected">✗ مرفوضة${t.reject_reason ? ': ' + esc(t.reject_reason) : ''}</span>` : '';
   return `<div class="tx ${t.status === 'rejected' ? 'rej' : ''}" data-id="${t.id}">
-    <div class="ic ${t.kind}">${t.kind === 'income' ? '+' : '−'}</div>
+    <div class="ic" style="${catStyle(t.category)}">${catIcon(t.category, t.kind)}</div>
     <div class="mid"><div>${esc(t.category || '')}${t.vehicle ? ' • 🚗 ' + esc(t.vehicle) : ''}${t.note ? ' — ' + esc(t.note) : ''}</div>
       <small>${fmtDT(t.occurred_at)}${t.receipt_path || t.receipt_local ? ' • 🧾' : t.receipt_removed_at ? ' • 🧾✓' : ''}${who ? ' • 👤 ' + esc(who) : ''}${t.custody_id ? ' • <span class="from">من عهدة ' + esc(custodyName(t.custody_id)) + '</span>' : ''}</small>${st}</div>
     <div class="amt ${t.kind}">${t.kind === 'income' ? '+' : '−'}${money(t.amount)}</div></div>`;
@@ -963,7 +988,8 @@ function userSheet(u) {
       <div class="sec-title">كلمة المرور</div>
       <div class="row"><input class="in" id="uPass" type="text" placeholder="كلمة مرور جديدة" style="direction:ltr" autocomplete="off"><button class="btn sec sm" id="uPassBtn">تعيين</button></div>
       ${self ? '' : `<div class="sec-title">حالة الحساب</div>
-      <button class="btn ${u.active ? 'red' : ''}" id="uToggle">${u.active ? '⛔ إيقاف الحساب' : '✅ تفعيل الحساب'}</button>`}
+      <button class="btn ${u.active ? 'sec' : ''}" id="uToggle">${u.active ? '⛔ إيقاف الحساب مؤقتًا' : '✅ تفعيل الحساب'}</button>
+      <button class="btn red" id="uDelete">🗑️ حذف المستخدم نهائيًا</button>`}
     </div>
     <button class="btn sec" id="uClose">إغلاق</button>`);
   $('#uClose', s).onclick = closeSheet;
@@ -988,6 +1014,12 @@ function userSheet(u) {
   if ($('#uToggle', s)) $('#uToggle', s).onclick = async () => {
     if (u.active && !confirm(`إيقاف حساب ${u.full_name}؟ مش هيقدر يدخل التطبيق.`)) return;
     if (await save({ active: !u.active }, u.active ? 'تم إيقاف الحساب' : 'تم تفعيل الحساب ✓')) closeSheet();
+  };
+  if ($('#uDelete', s)) $('#uDelete', s).onclick = async () => {
+    if (!confirm(`حذف ${u.full_name} نهائيًا؟\nمش هيقدر يدخل التطبيق تاني. الحركات اللي سجّلها هتفضل محفوظة باسمه.`)) return;
+    const r = await callAdmin({ action: 'delete', id: u.id });
+    if (r.error) return toast(r.error);
+    toast('تم حذف المستخدم'); closeSheet(); loadUsers(); loadPeople();
   };
   $('#uPassBtn', s).onclick = async () => {
     const r = await callAdmin({ action: 'reset_password', id: u.id, password: cleanPass($('#uPass', s).value) });
@@ -1022,11 +1054,20 @@ $('#addUserBtn').onclick = () => {
 };
 function renderCatsAdmin() {
   const kn = { expense: 'مصروف', income: 'وارد', both: 'الاثنين' };
-  $('#catsList').innerHTML = cats.map(c => `<div class="list-item"><span>${esc(c.name)} <span class="tag">${kn[c.kind]}</span></span>
-    <label class="row" style="flex:none;gap:6px"><span class="muted">${c.active ? 'ظاهر' : 'مخفي'}</span><input type="checkbox" data-id="${c.id}" ${c.active ? 'checked' : ''}></label></div>`).join('');
+  $('#catsList').innerHTML = cats.map(c => `<div class="list-item">
+    <span class="row" style="flex:1;gap:10px"><span class="ic-tile" style="${catStyle(c.name)}">${catIcon(c.name, c.kind)}</span><span>${esc(c.name)}<br><small class="muted">${kn[c.kind]}${c.active ? '' : ' • مخفي'}</small></span></span>
+    <span class="row" style="flex:none;gap:8px"><input type="checkbox" title="ظاهر" data-id="${c.id}" ${c.active ? 'checked' : ''}>
+    <button class="icon-btn" data-del="${c.id}" aria-label="حذف">🗑️</button></span></div>`).join('');
   $$('#catsList input').forEach(i => i.onchange = async () => {
     const { error } = await sb.from('categories').update({ active: i.checked }).eq('id', i.dataset.id);
     if (error) return toast(error.message); await loadCats(); renderCats(); renderCatsAdmin();
+  });
+  $$('#catsList [data-del]').forEach(b => b.onclick = async () => {
+    const c = cats.find(x => String(x.id) === b.dataset.del);
+    if (!confirm(`حذف بند "${c.name}"؟\nالحركات القديمة اللي عليه هتفضل محفوظة باسمه.`)) return;
+    const { error } = await sb.from('categories').delete().eq('id', c.id);
+    if (error) return toast(error.message);
+    toast('تم حذف البند'); await loadCats(); renderCats(); renderCatsAdmin();
   });
 }
 $('#addCatBtn').onclick = () => {
@@ -1071,6 +1112,44 @@ async function loadTelegram() {
 }
 
 /* ---------- TREASURY + CUSTODY (admin) ---------- */
+const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+let loadingCash = null;
+function loadCashData() {
+  if (loadingCash) return loadingCash;
+  loadingCash = (async () => {
+    const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1), m6 = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const [{ data: all, error }, { data: open }, { data: mt }] = await Promise.all([
+      sb.rpc('treasury_summary'), sb.rpc('treasury_summary', { p_to: m0.toISOString() }),
+      sb.from('transactions').select('kind,amount,occurred_at,custody_id').eq('deleted', false).eq('status', 'approved').gte('occurred_at', m6.toISOString()).limit(10000)
+    ]);
+    if (error) throw error;
+    const months = [];
+    for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ y: d.getFullYear(), m: d.getMonth(), t: 0, c: 0 }); }
+    let mInc = 0, mExp = 0;
+    (mt || []).forEach(r => {
+      const d = new Date(r.occurred_at), b = months.find(x => x.y === d.getFullYear() && x.m === d.getMonth());
+      if (r.kind === 'expense' && b) b[r.custody_id ? 'c' : 't'] += +r.amount;
+      if (d >= m0) { if (r.kind === 'income') mInc += +r.amount; else mExp += +r.amount; }
+    });
+    const c = { ...all[0], mOpen: open?.[0]?.cash || 0, mInc, mExp, months, at: new Date().toISOString() };
+    ls.set('cash', c); return c;
+  })().finally(() => { loadingCash = null; });
+  return loadingCash;
+}
+function drawDonut(c) {
+  const exp = Math.max(+c.total_expense, 0), cus = Math.max(+c.custody_out, 0), cash = Math.max(+c.cash, 0);
+  const tot = exp + cus + cash || 1, R = 15.915, segs = [[exp, 'var(--brand)'], [cus, 'var(--yellow)'], [cash, '#D7E3FF']];
+  let off = 25, html = `<circle cx="21" cy="21" r="${R}" fill="none" stroke="var(--line)" stroke-width="6"/>`;
+  segs.forEach(([v, col]) => { if (!v) return; const p = v / tot * 100; html += `<circle cx="21" cy="21" r="${R}" fill="none" stroke="${col}" stroke-width="6" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${off}"/>`; off -= p; });
+  const spent = Math.round((exp / ((+c.total_income) || tot)) * 100);
+  html += `<text x="21" y="20" text-anchor="middle" font-size="6.5" font-weight="800" fill="var(--ink)">${isFinite(spent) ? spent : 0}%</text><text x="21" y="26" text-anchor="middle" font-size="3" fill="var(--muted)">اتصرف</text>`;
+  $('#donut').innerHTML = html;
+}
+function drawBars(c) {
+  const ms = c.months || [];
+  const max = Math.max(1, ...ms.map(x => x.t + x.c));
+  $('#bars').innerHTML = ms.map(x => `<div class="bar-col" title="${money(x.t + x.c)}"><div class="bar-track"><i class="b" style="height:${x.t / max * 100}%"></i><i class="y" style="height:${x.c / max * 100}%"></i></div><small>${MONTHS_AR[x.m].slice(0, 3)}</small></div>`).join('');
+}
 async function loadCash() {
   if (!(can.treasury() || can.custody())) return;
   const cached = ls.get('cash', null);
@@ -1080,24 +1159,16 @@ async function loadCash() {
     $('#tInc').textContent = money(c.total_income); $('#tExp').textContent = money(c.total_expense); $('#tCus').textContent = money(c.custody_out);
     $('#mOpen').textContent = money(c.mOpen); $('#mInc').textContent = money(c.mInc); $('#mExp').textContent = money(c.mExp);
     $('#cashAsOf').textContent = (c._offline ? 'آخر تحديث: ' : 'محدّث الآن • ') + fmtDT(c.at);
+    $('#monthTitle').textContent = MONTHS_AR[new Date().getMonth()];
+    drawDonut(c); drawBars(c);
   };
   paint(cached && { ...cached, _offline: true });
   renderCustodyLists();
   if (!navigator.onLine) return;
   await loadPeople();
   if (!can.treasury()) { await loadCustodies(); renderCustodyLists(); return; }
-  const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1);
-  $('#monthTitle').textContent = 'شهر ' + m0.toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
-  const [{ data: all, error }, { data: open }, { data: mt }] = await Promise.all([
-    sb.rpc('treasury_summary'), sb.rpc('treasury_summary', { p_to: m0.toISOString() }),
-    sb.from('transactions').select('kind,amount').eq('deleted', false).gte('occurred_at', m0.toISOString())
-  ]);
-  if (error) return toast(error.message);
-  await loadCustodies();
-  const c = { ...all[0], mOpen: open?.[0]?.cash || 0,
-    mInc: (mt || []).filter(r => r.kind === 'income').reduce((s, r) => s + +r.amount, 0),
-    mExp: (mt || []).filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0), at: new Date().toISOString() };
-  ls.set('cash', c); paint(c); renderCustodyLists(); renderCustodyAlert();
+  try { const c = await loadCashData(); await loadCustodies(); paint(c); renderCustodyLists(); renderCustodyAlert(); }
+  catch (e) { toast(e.message); }
 }
 function custodyRow(c) {
   const d = daysSince(c.given_at), late = c.status === 'open' && d >= alertDays;
