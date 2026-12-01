@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -123,9 +123,8 @@ async function loadCats() {
 }
 async function loadCustodies() {
   if (!navigator.onLine) return custodies;
-  const { data } = await sb.rpc('custody_balances');
+  const [{ data }, { data: st }] = await Promise.all([sb.rpc('custody_balances'), sb.from('app_settings').select('*')]);
   if (data) { custodies = data; ls.set('custodies', custodies); }
-  const { data: st } = await sb.from('app_settings').select('*');
   const d = (st || []).find(x => x.k === 'custody_alert_days');
   if (d) { alertDays = +d.v || 3; ls.set('alertDays', alertDays); }
   return custodies;
@@ -268,7 +267,7 @@ async function bioVerify() {
 async function showLock() {
   show('lock');
   $('#unlockBtn').onclick = async () => {
-    try { await bioVerify(); sessionStorage.setItem('unlocked', '1'); show('app'); flush(); refreshCurrent(); }
+    try { await bioVerify(); sessionStorage.setItem('unlocked', '1'); show('app'); go('add', true); resetForm(); refreshAll().then(ok => { if (ok !== false) { refreshCurrent(); flush(); } }); }
     catch { toast('لم يتم التحقق — حاول مرة أخرى'); }
   };
   $('#lockLogout').onclick = logout;
@@ -287,25 +286,37 @@ async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session && !me) return initLoginScreen();
   if (!session && navigator.onLine) { me = null; ls.del('me'); return initLoginScreen(); }
-  if (ls.get('bio', null) && !sessionStorage.getItem('unlocked')) { if (await prepApp() === false) return; return showLock(); }
+  if (ls.get('bio', null) && !sessionStorage.getItem('unlocked')) { prepApp(); refreshAll(); return showLock(); }
   await startApp();
 }
-async function prepApp() {
-  if (navigator.onLine && me) {
-    try {
-      const { data: { session } } = await sb.auth.getSession();
-      if (session) {
-        const { error: ue } = await sb.auth.getUser();
-        if (ue && (ue.status === 401 || ue.status === 403 || /session/i.test(ue.message))) { sessionExpired(); return false; }
-        await loadProfile(session.user.id); await loadCats(); await loadPeople(); await loadCustodies(); loadVehicles(); }
-      if (!me.active) { alert('هذا الحساب موقوف'); return logout(); }
-    } catch (e) { console.warn(e); }
-  }
+// draw instantly from what's saved on the device
+function prepApp() {
   applyPerms(); renderCats(); renderVehicles(); updateBadge(); updatePayFrom(); renderCustodyAlert();
 }
+// then refresh everything from the server in parallel (one round trip instead of five in a row)
+let refreshing = null;
+function refreshAll() {
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    if (!navigator.onLine || !me) return true;
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return true;
+      const [u] = await Promise.all([sb.auth.getUser(), loadProfile(session.user.id).catch(() => {}), loadCats(), loadPeople(), loadCustodies(), loadVehicles()]);
+      const ue = u.error;
+      if (ue && (ue.status === 401 || ue.status === 403 || /session/i.test(ue.message))) { sessionExpired(); return false; }
+      if (me && !me.active) { alert('هذا الحساب موقوف'); logout(); return false; }
+      prepApp();
+      return true;
+    } catch (e) { console.warn(e); return true; }
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
 async function startApp() {
-  if (await prepApp() === false) return;
-  show('app'); go('add'); resetForm(); flush();
+  prepApp();
+  show('app'); go('add', true); resetForm();
+  if (await refreshAll() === false) return;
+  refreshCurrent(); flush();
 }
 function applyPerms() {
   $('#meName').textContent = me?.full_name || '';
@@ -330,7 +341,7 @@ function applyPerms() {
 /* ---------- navigation ---------- */
 let view = 'add';
 const titles = { add: 'إضافة حركة', list: 'الحركات والتقارير', cash: 'الخزنة والعُهد', set: 'الإعدادات' };
-function go(v) {
+function go(v, noFetch) {
   if (v === 'cash' && !(can.treasury() || can.custody())) v = 'add';
   if (v === 'list' && !can.list()) v = 'add';
   view = v;
@@ -338,7 +349,7 @@ function go(v) {
   ['add', 'list', 'cash', 'set'].forEach(x => $('#v-' + x).classList.toggle('hidden', x !== v));
   $('#title').textContent = v === 'list' && !can.viewAll() ? 'حركاتي' : titles[v];
   window.scrollTo(0, 0);
-  refreshCurrent();
+  if (!noFetch) refreshCurrent();
 }
 $$('.tabs button').forEach(b => b.onclick = () => go(b.dataset.v));
 function refreshCurrent() {
@@ -1019,6 +1030,15 @@ async function custodySheet(c) {
 }
 
 /* ---------- service worker ---------- */
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const hadCtrl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // a new version was installed in the background: reload quietly if the user isn't typing
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadCtrl) return;
+    const busy = $('#amt')?.value || $('#note')?.value || $('#sheetHost')?.innerHTML;
+    if (!busy) location.reload(); else toast('فيه تحديث جديد — هيتطبق المرة الجاية اللي تفتح فيها التطبيق');
+  });
+}
 
 boot();
