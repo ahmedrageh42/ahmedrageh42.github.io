@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -143,10 +143,12 @@ function openViewer(t, actions) {
   host.innerHTML = `<div class="vtop"><button id="vClose">✕ إغلاق</button><span>🧾 الفاتورة</span></div>
     <div class="vimg" id="vImg"><span style="color:#fff">جارٍ التحميل…</span></div>
     <div class="vinfo">${txRow(t)}${actions ? `<div class="apv" style="margin-top:8px"><button class="ok" id="vOk">✓ موافقة</button><button class="no" id="vNo">✗ رفض</button></div>` : ''}
+      ${actions ? '' : '<button class="btn sec" id="vPrint" style="margin-top:4px">🖨️ طباعة</button>'}
       ${can.admin() && t.receipt_path ? `<button class="btn ${actions ? '' : 'red'}" id="vOkDel" style="margin-top:4px">${actions ? '✓ موافقة ومسح الصورة' : '🗑️ مسح صورة الفاتورة'}</button>` : ''}</div>`;
   document.body.appendChild(host);
   const close = () => host.remove();
   $('#vClose', host).onclick = close;
+  if ($('#vPrint', host)) $('#vPrint', host).onclick = () => { close(); printVoucher(t); };
   receiptSrc(t).then(u => {
     if (!u) { $('#vImg', host).innerHTML = '<span style="color:#fff">مفيش فاتورة</span>'; return; }
     const pdf = (t.receipt_path || '').endsWith('.pdf');
@@ -449,6 +451,9 @@ function applyPerms() {
   if (can.pendingOnly()) { $('#fStatus').value = 'all'; $('#fStatus').classList.add('hidden'); } else $('#fStatus').classList.remove('hidden');
   if (me) people[me.id] = me.full_name || me.username;
   $('#exportBtn').classList.toggle('hidden', !can.totals());
+  $('#printListBtn').classList.toggle('hidden', !can.list());
+  $('#printCashBtn').classList.toggle('hidden', !can.treasury());
+  $('#goList').classList.toggle('hidden', can.treasury());
   $('.tabs [data-v="list"]').lastChild.textContent = can.viewAll() ? 'الحركات' : 'حركاتي';
 }
 
@@ -750,9 +755,11 @@ function editTx(t) {
     ${can.approve() && t.status !== 'approved' ? '<div class="apv"><button class="ok" id="eAp">✓ موافقة</button>' + (t.status === 'pending' ? '<button class="no" id="eRj">✗ رفض</button>' : '') + '</div>' : ''}
     <button class="btn" id="eSave">حفظ التعديل</button>
     ${can.admin() ? '<button class="btn sec" id="eHist">سجل تعديلات هذه الحركة</button><div id="eHistBox"></div>' : ''}
+    <button class="btn sec" id="ePrint">🖨️ طباعة ${t.kind === 'income' ? 'إيصال' : 'إذن صرف'}</button>
     <button class="btn red" id="eDel">حذف الحركة</button>
     <button class="btn sec" id="eClose">إغلاق</button>`);
   bindKindSeg(s, t);
+  $('#ePrint', s).onclick = () => printVoucher(t);
   $('#eClose', s).onclick = closeSheet;
   attachThumbs(s, [t]).then(() => $$('[data-rcopen]', s).forEach(b => b.onclick = () => openViewer(t)));
   $$('[data-rc]', s).forEach(img => img.onclick = () => openViewer(t));
@@ -811,6 +818,94 @@ function auditRow(a) {
   else if (/عهدة/.test(a.action)) det = `${esc(n.holder || '')} — ${money(n.amount)} ج${a.action === 'تسوية عهدة' ? ' • مرتجع ' + money(n.returned_amount) : ''}`;
   else det = `${n.kind === 'income' ? 'وارد' : 'مصروف'} ${money(n.amount)} — ${esc(n.category || '')}`;
   return `<div class="audit"><b>${esc(a.action)}</b> • ${esc(people[a.changed_by] || '')} • <span class="muted">${fmtDT(a.changed_at)}</span><div>${det}</div></div>`;
+}
+
+/* ---------- printing ---------- */
+const ST_AR = { approved: 'معتمدة', pending: 'بانتظار الموافقة', rejected: 'مرفوضة' };
+async function printDoc(title, sub, body) {
+  let a = $('#printArea'); if (!a) { a = document.createElement('div'); a.id = 'printArea'; document.body.appendChild(a); }
+  a.innerHTML = `<div class="p-head"><img src="icon-192.png" alt=""><div><h1>${esc(title)}</h1><div class="meta">${sub ? esc(sub) + ' • ' : ''}حسابات المركبات • طُبع بواسطة ${esc(me?.full_name || '')} • ${fmtDT(new Date())}</div></div></div>${body}`;
+  await Promise.all($$('img', a).map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+  setTimeout(() => { window.print(); }, 150);
+}
+window.addEventListener('afterprint', () => { const a = $('#printArea'); if (a) a.innerHTML = ''; });
+const signRow = (...who) => `<div class="sign">${who.map(w => `<div>${w}</div>`).join('')}</div>`;
+function periodLabel(from, to) { return `من ${toDateInput(from)} إلى ${toDateInput(new Date(to - 86400000))}`; }
+
+$('#printListBtn').onclick = async () => {
+  const { from, to } = range();
+  const rows = lastRows.filter(r => !r._p).slice().sort((a, b) => new Date(a.occurred_at) - new Date(b.occurred_at));
+  if (!rows.length) return toast('مفيش حركات للطباعة');
+  const fk = $('#fKind').value, fc = $('#fCat').value, fu = $('#fUser').value, fv = $('#fVeh').value.trim(), ft = $('#fText').value.trim(), fs = $('#fStatus').value;
+  const running = !fk && !fc && !fu && !fv && !ft && fs === 'approved' && can.totals();
+  let opening = 0;
+  if (running && navigator.onLine) { const { data: b } = await sb.rpc('balance_summary', { p_to: from.toISOString() }); if (b?.[0]) opening = +b[0].balance; }
+  const filters = [fk && (fk === 'income' ? 'وارد فقط' : 'مصروفات فقط'), fc && 'البند: ' + fc, fu && 'الحساب: ' + (people[fu] || ''), fv && 'السيارة: ' + fv, ft && 'بحث: ' + ft, fs !== 'all' && 'الحالة: ' + (ST_AR[fs] || '')].filter(Boolean).join(' • ');
+  let bal = opening;
+  const ok = rows.filter(r => r.status === 'approved');
+  const inc = ok.filter(r => r.kind === 'income').reduce((x, r) => x + +r.amount, 0), exp = ok.filter(r => r.kind === 'expense').reduce((x, r) => x + +r.amount, 0);
+  const trs = rows.map((r, i) => {
+    if (r.status === 'approved') bal += r.kind === 'income' ? +r.amount : -r.amount;
+    return `<tr><td>${i + 1}</td><td class="num">${toDateInput(new Date(r.occurred_at))}</td><td>${esc(r.category || '')}</td><td>${esc(r.vehicle || '')}</td><td>${esc(r.note || '')}${r.custody_id ? '<br><small>من عهدة ' + esc(custodyName(r.custody_id)) + '</small>' : ''}</td><td>${esc(people[r.created_by] || '')}</td><td>${r.status === 'approved' ? '' : ST_AR[r.status]}</td><td class="num">${r.kind === 'income' ? money(r.amount) : ''}</td><td class="num">${r.kind === 'expense' ? money(r.amount) : ''}</td>${running ? `<td class="num">${money(bal)}</td>` : ''}</tr>`;
+  }).join('');
+  const byCat = {}; ok.filter(r => r.kind === 'expense').forEach(r => { byCat[r.category || '—'] = (byCat[r.category || '—'] || 0) + +r.amount; });
+  const byVeh = {}; ok.filter(r => r.kind === 'expense' && r.vehicle).forEach(r => { const k = normVeh(r.vehicle); byVeh[k] = (byVeh[k] || 0) + +r.amount; });
+  const sumTable = (obj, h) => Object.keys(obj).length ? `<table><thead><tr><th>${h}</th><th>إجمالي المصروف</th><th>النسبة</th></tr></thead><tbody>${Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${money(v)}</td><td class="num">${exp ? Math.round(v / exp * 100) : 0}%</td></tr>`).join('')}</tbody></table>` : '';
+  await printDoc('تقرير الحركات', periodLabel(from, to), `
+    ${filters ? `<p class="note" style="margin-top:0">الفلاتر: ${esc(filters)}</p>` : ''}
+    ${can.totals() ? `<div class="kv">${running ? `<div><small>رصيد أول المدة</small><b>${money(opening)}</b></div>` : ''}<div><small>إجمالي الوارد (معتمد)</small><b>${money(inc)}</b></div><div><small>إجمالي المصروف (معتمد)</small><b>${money(exp)}</b></div>${running ? `<div><small>رصيد آخر المدة</small><b>${money(opening + inc - exp)}</b></div>` : `<div><small>الصافي</small><b>${money(inc - exp)}</b></div>`}</div>` : ''}
+    <h2>تفاصيل الحركات (${rows.length})</h2>
+    <table><thead><tr><th>#</th><th>التاريخ</th><th>البند</th><th>السيارة</th><th>البيان</th><th>الحساب</th><th>الحالة</th><th>وارد</th><th>منصرف</th>${running ? '<th>الرصيد</th>' : ''}</tr></thead><tbody>${trs}
+    <tr class="tot"><td colspan="7">الإجمالي (المعتمد)</td><td class="num">${money(inc)}</td><td class="num">${money(exp)}</td>${running ? `<td class="num">${money(bal)}</td>` : ''}</tr></tbody></table>
+    ${can.totals() && Object.keys(byCat).length ? '<h2>ملخص المصروفات حسب البند</h2>' + sumTable(byCat, 'البند') : ''}
+    ${can.totals() && Object.keys(byVeh).length ? '<h2>ملخص المصروفات حسب السيارة</h2>' + sumTable(byVeh, 'رقم السيارة') : ''}
+    ${signRow('المُعِد', 'المراجع', 'المدير')}`);
+};
+
+$('#printCashBtn').onclick = async () => {
+  const c = ls.get('cash', null);
+  if (!c) return toast('افتح صفحة الخزنة وهي متصلة الأول');
+  const open = openCustodies();
+  const ms = c.months || [];
+  await printDoc('تقرير الخزنة', 'حتى ' + fmtDT(c.at), `
+    <div class="kv"><div><small>النقدية في الخزنة</small><b>${money(c.cash)}</b></div><div><small>مع الأفراد (عهد)</small><b>${money(c.custody_out)}</b></div><div><small>بانتظار الموافقة</small><b>${money(pendingRows.filter(r => r.kind === 'expense').reduce((x, r) => x + +r.amount, 0))}</b></div>
+    <div><small>إجمالي الوارد</small><b>${money(c.total_income)}</b></div><div><small>إجمالي المصروفات</small><b>${money(c.total_expense)}</b></div><div><small>رصيد أول الشهر</small><b>${money(c.mOpen)}</b></div></div>
+    <h2>الشهر الحالي</h2>
+    <table><thead><tr><th>رصيد أول الشهر</th><th>وارد الشهر</th><th>مصروفات الشهر</th><th>الرصيد الحالي</th></tr></thead><tbody><tr><td class="num">${money(c.mOpen)}</td><td class="num">${money(c.mInc)}</td><td class="num">${money(c.mExp)}</td><td class="num">${money(c.cash)}</td></tr></tbody></table>
+    <h2>المصروفات آخر 6 شهور</h2>
+    <table><thead><tr><th>الشهر</th><th>من الخزنة</th><th>من العهد</th><th>الإجمالي</th></tr></thead><tbody>${ms.map(x => `<tr><td>${MONTHS_AR[x.m]} ${x.y}</td><td class="num">${money(x.t)}</td><td class="num">${money(x.c)}</td><td class="num">${money(x.t + x.c)}</td></tr>`).join('')}</tbody></table>
+    <h2>العهد المفتوحة (${open.length})</h2>
+    ${open.length ? `<table><thead><tr><th>المستلم</th><th>التاريخ</th><th>المبلغ</th><th>صرف (معتمد)</th><th>بانتظار</th><th>المتبقي</th><th>منذ</th></tr></thead><tbody>${open.map(x => `<tr><td>${esc(x.holder)}</td><td class="num">${toDateInput(new Date(x.given_at))}</td><td class="num">${money(x.amount)}</td><td class="num">${money(x.spent)}</td><td class="num">${money(x.pending)}</td><td class="num">${money(x.remaining)}</td><td>${daysSince(x.given_at)} يوم</td></tr>`).join('')}</tbody></table>` : '<p>لا توجد عهد مفتوحة</p>'}
+    ${signRow('أمين الخزنة', 'المراجع', 'المدير')}`);
+};
+
+async function printCustody(c, txs) {
+  await printDoc('كشف عهدة: ' + c.holder, (c.status === 'open' ? 'مفتوحة' : 'مُسوّاة') + ' • ' + toDateInput(new Date(c.given_at)), `
+    <div class="kv"><div><small>المبلغ المستلم</small><b>${money(c.amount)}</b></div><div><small>المصروف (معتمد)</small><b>${money(c.spent)}</b></div><div><small>${c.status === 'open' ? 'المتبقي' : 'الفرق'}</small><b>${money(c.remaining)}</b></div></div>
+    ${c.note ? `<p>ملاحظة: ${esc(c.note)}</p>` : ''}${c.status === 'closed' ? `<p>سُوّيت ${fmtDT(c.closed_at)} • المرتجع للخزنة ${money(c.returned_amount)}${c.close_note ? ' • ' + esc(c.close_note) : ''}</p>` : ''}
+    <h2>المصروفات من العهدة (${txs.length})</h2>
+    <table><thead><tr><th>#</th><th>التاريخ</th><th>البند</th><th>السيارة</th><th>البيان</th><th>الحالة</th><th>المبلغ</th></tr></thead><tbody>
+    ${txs.map((r, i) => `<tr><td>${i + 1}</td><td class="num">${toDateInput(new Date(r.occurred_at))}</td><td>${esc(r.category || '')}</td><td>${esc(r.vehicle || '')}</td><td>${esc(r.note || '')}</td><td>${ST_AR[r.status] || ''}</td><td class="num">${money(r.amount)}</td></tr>`).join('')}
+    <tr class="tot"><td colspan="6">الإجمالي المعتمد</td><td class="num">${money(c.spent)}</td></tr></tbody></table>
+    ${signRow('المستلم: ' + esc(c.holder), 'أمين الخزنة', 'المدير')}`);
+}
+
+async function printVoucher(t) {
+  let img = '';
+  if (t.receipt_path && !t.receipt_path.endsWith('.pdf')) { try { img = `<h2>صورة الفاتورة</h2><img class="rcimg" src="${await receiptUrl(t.receipt_path)}" alt="">`; } catch {} }
+  await printDoc(t.kind === 'income' ? 'إيصال وارد' : 'إذن صرف', 'رقم ' + t.id.slice(0, 8).toUpperCase(), `
+    <table><tbody>
+      <tr><th style="width:30%">المبلغ</th><td><b style="font-size:14pt">${money(t.amount)} جنيه</b></td></tr>
+      <tr><th>البند</th><td>${esc(t.category || '')}</td></tr>
+      <tr><th>رقم السيارة</th><td>${esc(t.vehicle || '—')}</td></tr>
+      <tr><th>البيان</th><td>${esc(t.note || '—')}</td></tr>
+      <tr><th>التاريخ</th><td>${fmtDT(t.occurred_at)}</td></tr>
+      <tr><th>الدفع من</th><td>${t.custody_id ? 'عهدة ' + esc(custodyName(t.custody_id)) : 'الخزنة'}</td></tr>
+      <tr><th>سجّلها</th><td>${esc(people[t.created_by] || '')}</td></tr>
+      <tr><th>الحالة</th><td>${ST_AR[t.status] || ''}${t.approved_by && people[t.approved_by] ? ' — اعتمدها ' + esc(people[t.approved_by]) + ' ' + fmtDT(t.approved_at) : ''}${t.reject_reason ? ' — ' + esc(t.reject_reason) : ''}</td></tr>
+    </tbody></table>
+    ${img}
+    ${signRow('المستلم', 'المحاسب', 'المدير')}`);
 }
 
 /* ---------- export ---------- */
@@ -1235,9 +1330,11 @@ async function custodySheet(c) {
       <p class="muted" id="cDiff"></p>
       <button class="btn" id="cSettle">تسوية وإغلاق العهدة</button>` : `<button class="btn sec" id="cReopen">إعادة فتح العهدة</button>`}
     ${can.custody() ? '<button class="btn sec" id="cEdit">تعديل بيانات العهدة</button><button class="btn red" id="cDel">حذف العهدة</button>' : ''}
+    <button class="btn sec" id="cPrint">🖨️ طباعة كشف العهدة</button>
     <button class="btn sec" id="cX">إغلاق</button>`);
   $('#cX', s).onclick = closeSheet;
   const { data: txs } = await sb.from('transactions').select('*').eq('custody_id', c.id).eq('deleted', false).order('occurred_at');
+  $('#cPrint', s).onclick = () => { closeSheet(); printCustody(c, txs || []); };
   $('#cTx', s).innerHTML = (txs || []).length ? txs.map(txRow).join('') : 'لا توجد مصروفات مسجّلة على هذه العهدة بعد';
   if ($('#cRet', s)) {
     const diff = () => { const r = parseAmount($('#cRet', s).value), d = +c.remaining - r;

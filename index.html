@@ -183,6 +183,33 @@ nav.tabs .fab.on::after{display:none}
 .viewer .vtop button{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:20px;padding:8px 16px}
 .viewer .tx .mid div{white-space:normal}
 .viewer .vinfo{background:var(--card);color:var(--ink);padding:14px 18px calc(14px + var(--safe-b));border-radius:24px 24px 0 0;max-height:45vh;overflow:auto}
+#printArea{display:none}
+@media print{
+  @page{size:A4;margin:14mm 12mm}
+  html,body{background:#fff!important}
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block;color:#111;font-size:11.5pt;font-family:-apple-system,"SF Arabic","Segoe UI",Tahoma,sans-serif}
+}
+#printArea .p-head{display:flex;align-items:center;gap:12px;border-bottom:3px solid #2F6BFF;padding-bottom:10px;margin-bottom:14px}
+#printArea .p-head img{width:44px;height:44px;border-radius:10px}
+#printArea .p-head h1{margin:0;font-size:18pt;color:#1B2559}
+#printArea .p-head .meta{font-size:9.5pt;color:#555}
+#printArea h2{font-size:13pt;color:#1B2559;margin:16px 0 8px;border-right:4px solid #2F6BFF;padding-right:8px}
+#printArea table{width:100%;border-collapse:collapse;font-size:10pt;margin-bottom:8px}
+#printArea th{background:#EAF1FF;color:#1B2559;text-align:right;padding:6px;border:1px solid #cfd8ea}
+#printArea td{padding:5px 6px;border:1px solid #dde3ee;vertical-align:top}
+#printArea tr{page-break-inside:avoid}
+#printArea thead{display:table-header-group}
+#printArea .num{direction:ltr;text-align:left;white-space:nowrap}
+#printArea .tot td{font-weight:800;background:#f5f7fb}
+#printArea .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
+#printArea .kv div{border:1px solid #dde3ee;border-radius:8px;padding:8px}
+#printArea .kv small{color:#666;display:block}
+#printArea .kv b{font-size:13pt;direction:ltr;display:block;text-align:right}
+#printArea .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:40px;text-align:center;font-size:10pt}
+#printArea .sign div{border-top:1px solid #333;padding-top:6px}
+#printArea .rcimg{max-width:100%;max-height:150mm;display:block;margin:8px auto;border:1px solid #ddd}
+#printArea .note{font-size:9pt;color:#666;margin-top:12px}
 </style>
 </head>
 <body>
@@ -298,7 +325,7 @@ nav.tabs .fab.on::after{display:none}
           <div class="kpi"><small>الصافي</small><b id="kNet">0</b></div>
         </div>
         <div class="muted" id="kNote" style="margin-top:8px"></div>
-        <button class="btn sec" id="exportBtn">تصدير Excel (حسب البحث)</button>
+        <div class="row" style="margin-top:14px"><button class="btn sec" id="exportBtn" style="margin:0">📊 تصدير Excel</button><button class="btn sec" id="printListBtn" style="margin:0">🖨️ طباعة التقرير</button></div>
       </div>
       <div id="txList"></div>
     </section>
@@ -322,7 +349,8 @@ nav.tabs .fab.on::after{display:none}
       </div>
       <div class="tiles">
         <button class="tile blue" id="addCustodyBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12.5h2"/><path d="M7 6V4.5h10V6"/></svg>صرف عهدة</button>
-        <button class="tile" id="goList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>الحركات والتقارير</button>
+        <button class="tile" id="printCashBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>طباعة تقرير الخزنة</button>
+        <button class="tile hidden" id="goList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>الحركات والتقارير</button>
       </div>
       <div id="chartBox" class="card">
         <div class="chart-head"><b>مصروفات آخر 6 شهور</b><span class="pill" id="monthTitle">شهري</span></div>
