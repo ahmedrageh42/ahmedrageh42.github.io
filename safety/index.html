@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#16181d">
+<title>سجل السلامة والأمن</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a field tool — calm, decisive, readable with gloves on
+   IDEA: a hazard tag clipped to an inspection board
+   PICTURE: the working app itself — two big capture buttons, then status tiles
+   COLOUR/TYPE: charcoal + safety yellow, fire red for critical / overdue; Cairo
+   LAYOUT: phone-first column, bottom tab bar, full-screen sheets for forms */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1115);--card:light-dark(#f4f4f1,#1a1d23);--ink:light-dark(#16181d,#eceef2);--mut:light-dark(#5a606c,#9ba2ae);--line:light-dark(#e2e2dd,#2b2f37);--y:#ffc400;--k:#16181d;--red:#d7261e;--amb:#d97000;--ok:#1d8a4b;--blue:#2563eb}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Cairo,"Segoe UI",Tahoma,sans-serif;overflow-x:clip;padding-bottom:90px}
+button,input,select,textarea{font:inherit;color:inherit}
+.i{width:24px;height:24px;flex:none}
+header.top{background:var(--k);color:#fff;padding:12px max(4vw,14px);display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:20}
+header.top b{font-weight:800;font-size:18px;flex:1;display:flex;align-items:center;gap:8px}
+header.top b::before{content:"";width:14px;height:14px;background:var(--y);transform:rotate(45deg);border-radius:2px}
+.ib{background:none;border:0;color:inherit;width:44px;height:44px;display:grid;place-items:center;border-radius:10px;cursor:pointer}
+.ib:focus-visible,.btn:focus-visible,.chip:focus-visible,.big:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.off{display:none;background:var(--y);color:var(--k);font-size:13px;font-weight:600;padding:4px max(4vw,14px)}
+body.offline .off{display:block}
+main{max-width:760px;margin:0 auto;padding:16px max(4vw,14px)}
+h2{font-size:24px;line-height:1.2;margin:4px 0 12px}
+h3{font-size:17px;margin:22px 0 8px}
+.mut{color:var(--mut)}.sm{font-size:13px}
+.hero{background:var(--k);color:#fff;margin:-16px calc(-1*max(4vw,14px)) 16px;padding:6px max(4vw,14px) 20px;display:grid;gap:10px}
+.hero p{margin:0;color:#c9ccd2;font-size:14px}
+.big{display:flex;align-items:center;gap:14px;border:0;border-radius:16px;padding:18px;background:var(--y);color:var(--k);text-align:start;cursor:pointer;min-height:76px}
+.big .i{width:34px;height:34px}
+.big span{font-weight:800;font-size:20px;line-height:1.2}
+.big small{display:block;font-weight:600;font-size:13px;opacity:.75}
+.big.alt{background:#262a32;color:#fff}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:560px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--card);border:0;border-radius:14px;padding:12px;text-align:start;cursor:pointer;border-inline-start:5px solid var(--c,var(--line))}
+.tile b{display:block;font-size:30px;line-height:1.1;font-weight:800}
+.tile span{font-size:13px;color:var(--mut);font-weight:600}
+.card{display:flex;gap:12px;background:var(--card);border-radius:14px;padding:10px;margin-bottom:8px;cursor:pointer;border:0;width:100%;text-align:start;align-items:center}
+.card img,.ph0{width:64px;height:64px;border-radius:10px;object-fit:cover;flex:none;background:var(--line);display:grid;place-items:center;color:var(--mut)}
+.card .t{flex:1;display:grid;gap:2px}
+.card .t b{font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--mut)}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;color:#fff;background:var(--c,#666);white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--c);display:inline-block;flex:none}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.chip{flex:none;border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:7px 14px;cursor:pointer;font-size:14px;font-weight:600;min-height:40px}
+.chip.on{background:var(--k);color:var(--y);border-color:var(--k)}
+:root[data-theme=dark] .chip.on{background:var(--y);color:var(--k);border-color:var(--y)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .chip.on{background:var(--y);color:var(--k);border-color:var(--y)}}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.seg button{border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 6px;font-weight:700;cursor:pointer;min-height:52px;line-height:1.2}
+.seg button small{display:block;font-weight:600;font-size:11px;color:var(--mut)}
+.seg button.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--bg))}
+.fld{display:grid;gap:4px;margin:12px 0;font-weight:700;font-size:14px}
+.fld input,.fld select,.fld textarea,.inp{width:100%;font-size:16px;padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-weight:400;min-height:46px}
+textarea{resize:vertical;min-height:84px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.btn{border:0;border-radius:12px;padding:12px 16px;font-weight:800;cursor:pointer;min-height:48px;background:var(--k);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+:root[data-theme=dark] .btn{background:#2b3039}
+.btn.y{background:var(--y);color:var(--k)}.btn.r{background:var(--red);color:#fff}.btn.g{background:var(--ok);color:#fff}
+.btn.ln{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn.w{width:100%}
+.photo{position:relative;border:2px dashed var(--line);border-radius:16px;min-height:150px;display:grid;place-items:center;cursor:pointer;overflow:hidden;background:var(--card);text-align:center;color:var(--mut);font-weight:700}
+.photo img{width:100%;max-height:260px;object-fit:cover;display:block}
+.photo input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.tabbar{position:fixed;bottom:0;inset-inline:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);z-index:30;padding-bottom:env(safe-area-inset-bottom)}
+.tabbar button{border:0;background:none;padding:8px 0 10px;display:grid;justify-items:center;gap:2px;font-size:12px;font-weight:700;color:var(--mut);cursor:pointer;min-height:58px}
+.tabbar button.on{color:var(--ink)}
+.tabbar button.on .i{color:var(--k);background:var(--y);border-radius:10px;padding:2px;width:30px;height:26px}
+.fab{position:fixed;bottom:76px;inset-inline-start:max(4vw,16px);z-index:31;width:64px;height:64px;border-radius:20px;border:0;background:var(--y);color:var(--k);box-shadow:0 6px 18px rgba(0,0,0,.25);display:grid;place-items:center;cursor:pointer}
+.fab .i{width:32px;height:32px}
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:50;overflow-y:auto;display:none;padding-bottom:40px}
+.sheet.open{display:block;animation:up .18s ease-out}
+@keyframes up{from{transform:translateY(20px);opacity:.4}}
+@media(prefers-reduced-motion:reduce){.sheet.open{animation:none}}
+.sheet header{position:sticky;top:0;z-index:2;background:var(--k);color:#fff;display:flex;align-items:center;gap:8px;padding:8px max(4vw,10px)}
+.sheet header b{flex:1;font-size:17px}
+.sheet .body{max-width:760px;margin:0 auto;padding:14px max(4vw,14px)}
+.sticky{position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--line);margin-top:16px}
+.chk{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.chk .q{font-size:15px;font-weight:600;line-height:1.35}
+.tri{display:flex;gap:4px}
+.tri button{width:46px;height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:800;cursor:pointer;font-size:15px}
+.tri button.ok.on{background:var(--ok);color:#fff;border-color:var(--ok)}
+.tri button.no.on{background:var(--red);color:#fff;border-color:var(--red)}
+.tri button.na.on{background:var(--mut);color:#fff;border-color:var(--mut)}
+.rd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.rd .fld{margin:6px 0}
+.rd input.bad{border-color:var(--red);background:color-mix(in srgb,var(--red) 8%,var(--bg))}
+.qrbox{background:#fff;border-radius:12px;padding:10px;display:inline-block}
+.qrbox svg{display:block;width:150px;height:150px}
+.bars .b{display:grid;grid-template-columns:8.5em 1fr 2.5em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.bars .b i{display:block;height:14px;border-radius:4px;background:var(--c,var(--k))}
+:root[data-theme=dark] .bars .b i{--c:var(--y)}
+.bars .b em{font-style:normal;font-weight:800;text-align:end}
+.kp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:560px){.kp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kp div{background:var(--card);border-radius:12px;padding:10px}
+.kp b{display:block;font-size:24px;font-weight:800;line-height:1.2}
+.kp span{font-size:12px;color:var(--mut);font-weight:600}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.toast{position:fixed;bottom:150px;left:50%;transform:translateX(-50%);width:max-content;background:var(--k);color:#fff;padding:12px 16px;border-radius:12px;z-index:80;display:none;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:92vw;font-weight:600}
+.toast.on{display:flex}
+.toast button{background:var(--y);color:var(--k);border:0;border-radius:8px;padding:6px 12px;font-weight:800;cursor:pointer}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:90;display:none;place-items:center;padding:20px}
+.dlg.on{display:grid}
+.dlg div{background:var(--bg);border-radius:16px;padding:18px;max-width:380px;width:100%}
+.empty{text-align:center;padding:30px 10px;color:var(--mut)}
+.ph{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ph figure{margin:0}.ph img{width:100%;border-radius:12px;display:block}
+.ph figcaption{font-size:13px;color:var(--mut);font-weight:700}
+.scan{position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:1}
+.scan video{width:100%;height:100%;object-fit:cover}
+.scan .frame{position:absolute;inset:18%;border:4px solid var(--y);border-radius:18px}
+.kv{display:grid;grid-template-columns:7em 1fr;gap:4px 10px;font-size:15px}
+.kv dt{color:var(--mut);font-weight:600}.kv dd{margin:0;font-weight:600}
+table.h{width:100%;border-collapse:collapse;font-size:14px}
+table.h td,table.h th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:start;vertical-align:top}
+#print{display:none}
+@media print{body{padding:0;background:#fff;color:#000}body>*:not(#print){display:none!important}#print{display:block!important;font:12px/1.45 Cairo,Tahoma,sans-serif}
+#print h1{font-size:20px;margin:0 0 4px}#print table{width:100%;border-collapse:collapse;margin:8px 0 16px}#print th,#print td{border:1px solid #999;padding:4px;text-align:start;vertical-align:top}#print th{background:#eee}#print img{width:70px;height:70px;object-fit:cover}
+.lbls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.lbl{border:2px solid #000;border-radius:8px;padding:8px;text-align:center;break-inside:avoid}.lbl svg{width:130px;height:130px}.lbl b{display:block;font-size:20px;direction:ltr}
+.sig{display:flex;justify-content:space-between;margin-top:40px}@page{margin:12mm}}
+</style>
+</head>
+<body>
+<header class="top"><b id="ttl">سجل السلامة والأمن</b><button class="ib" data-act="settings" aria-label="الإعدادات"></button></header>
+<div class="off">لا يوجد اتصال — كل ما تسجله محفوظ على الجهاز</div>
+<main id="main"><p class="mut">جارٍ التحميل…</p></main>
+<button class="fab" data-act="new" aria-label="ملاحظة جديدة" id="fab"></button>
+<nav class="tabbar" id="tabs"></nav>
+<section class="sheet" id="sheet"></section>
+<div class="toast" id="toast"><span></span><button hidden></button></div>
+<div class="dlg" id="dlg"><div><p id="dlgm" style="font-weight:700;margin-top:0"></p><div class="row"><button class="btn ln" id="dlgn">إلغاء</button><button class="btn r" id="dlgy">تأكيد</button></div></div></div>
+<div id="print"></div>
+<script src="qrcode.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DAY=864e5;
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const sod=(t=Date.now())=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
+const fD=t=>t?new Date(t).toLocaleDateString('en-GB'):'—';
+const fT=t=>t?new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
+const iso=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fromIso=s=>{if(!s)return null;const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).getTime()};
+const I=p=>`<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const ic={
+cam:I('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+qr:I('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2v2h-2zM18 14h2v2h-2z"/>'),
+home:I('<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'),
+list:I('<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'),
+fire:I('<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-6 1-9z"/>'),
+chart:I('<path d="M5 20V11M11 20V5M17 20v-7M3 20h18"/>'),
+gear:I('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'),
+mic:I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+share:I('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 11l8-4M8 13l8 4"/>'),
+plus:I('<path d="M12 5v14M5 12h14"/>'),
+x:I('<path d="M6 6l12 12M18 6L6 18"/>'),
+back:I('<path d="M9 6l6 6-6 6"/>')
+};
+
+const TYPES={act:{n:'مخالفة سلوكية',e:'Unsafe Act',c:'var(--amb)'},cond:{n:'وضع غير آمن',e:'Unsafe Condition',c:'var(--red)'},sec:{n:'ملاحظة أمنية',e:'Security',c:'var(--blue)'}};
+const SEV={1:{n:'منخفضة',c:'var(--ok)',d:7},2:{n:'متوسطة',c:'var(--amb)',d:3},3:{n:'حرجة',c:'var(--red)',d:0}};
+const TPL={
+act:['عدم ارتداء نظارة الوقاية','عدم ارتداء الخوذة','عدم ارتداء الحذاء الواقي','عدم ارتداء القفازات','استخدام الموبايل أثناء تشغيل معدة','قيادة الكلارك بسرعة','العمل على ارتفاع بدون حزام أمان','التدخين في مكان ممنوع','تجاوز حواجز أو أغطية المعدة'],
+cond:['تسريب مياه/زيت على الأرض','طفاية حريق غير صالحة','مخرج طوارئ مغلق أو معاق','غطاء حماية معدة مفقود','أسلاك كهربائية مكشوفة','إضاءة ضعيفة أو معطلة','تخزين غير آمن على الأرفف','تسريب بخار أو كيماويات','رائحة أمونيا','لوحة إرشادية مفقودة'],
+sec:['كاميرا معطلة','فرد أمن غير متواجد بنقطته','زائر بدون باج','باب أو بوابة مفتوحة بدون حراسة','سيارة بدون تصريح','سور أو سياج تالف','خروج مواد بدون تصريح']};
+const PUMP=['pump_el','pump_diesel','pump_jockey','panel','valve'];
+const EQ={
+pump_el:{n:'مضخة حريق كهربائية',p:'FPE',f:7,rd:[{k:'ps',n:'ضغط السحب',u:'bar'},{k:'pd',n:'ضغط الطرد',u:'bar'},{k:'pon',n:'ضغط بدء التشغيل',u:'bar'},{k:'amp',n:'التيار',u:'A'},{k:'rt',n:'زمن التشغيل',u:'دقيقة',min:10}],chk:['لوحة التحكم على وضع Auto','لمبات البيان (Power / Run) تعمل','المضخة بدأت تلقائياً عند انخفاض الضغط','لا يوجد اهتزاز أو صوت غير طبيعي','لا يوجد تسريب من الحشو أو الصمامات','صمامات السحب والطرد مفتوحة ومؤمنة بقفل','حرارة الرولمان والموتور طبيعية','غرفة المضخات نظيفة والتهوية جيدة']},
+pump_diesel:{n:'مضخة حريق ديزل',p:'FPD',f:7,rd:[{k:'fuel',n:'مستوى الوقود',u:'%',min:67},{k:'b1',n:'جهد البطارية 1',u:'V'},{k:'b2',n:'جهد البطارية 2',u:'V'},{k:'oil',n:'ضغط الزيت',u:'bar'},{k:'tmp',n:'حرارة المحرك',u:'°C'},{k:'pd',n:'ضغط الطرد',u:'bar'},{k:'hrs',n:'عداد الساعات',u:'ساعة'},{k:'rt',n:'زمن التشغيل',u:'دقيقة',min:30}],chk:['اللوحة على وضع Auto بدون إنذارات','مستوى زيت المحرك سليم','مستوى مياه التبريد سليم','البطاريتان مشحونتان والأطراف نظيفة','بدأت تلقائياً عند انخفاض الضغط','لا يوجد تسريب وقود أو زيت أو مياه','العادم وخطه سليمان','سخان المحرك (Jacket heater) يعمل','صمامات السحب والطرد مفتوحة ومؤمنة']},
+pump_jockey:{n:'مضخة جوكي',p:'FPJ',f:7,rd:[{k:'on',n:'ضغط البدء',u:'bar'},{k:'off',n:'ضغط الإيقاف',u:'bar'}],chk:['تعمل وتتوقف عند الضغط المضبوط','لا تعمل بشكل متكرر (لا تسريب بالشبكة)','لا يوجد صوت أو اهتزاز غير طبيعي','اللوحة على وضع Auto']},
+panel:{n:'لوحة إنذار الحريق',p:'FAP',f:7,rd:[],chk:['اللوحة على وضع Normal بدون أعطال (Fault)','لا توجد مناطق معزولة (Disabled)','البطارية الاحتياطية سليمة','اختبار اللمبات والبازر ناجح','تمت مراجعة سجل الأحداث']},
+valve:{n:'محطة صمامات الرشاشات',p:'SPV',f:7,rd:[{k:'up',n:'الضغط قبل الصمام',u:'bar'},{k:'dn',n:'الضغط بعد الصمام',u:'bar'}],chk:['الصمام الرئيسي مفتوح ومؤمن بقفل','مفتاح التدفق (Flow switch) سليم','جرس الإنذار المائي يعمل عند الاختبار','لا يوجد تسريب','الرشاشات غير مدهونة أو مغطاة والمسافة تحتها كافية']},
+ext:{n:'طفاية حريق',p:'FE',f:30,rd:[],chk:['مؤشر الضغط في المنطقة الخضراء','مسمار الأمان والتيلة سليمان','الخرطوم والفوهة سليمان وغير مسدودين','الجسم سليم بدون صدأ أو انبعاج','كارت الصيانة موجود وتاريخه ساري','المكان غير معاق واللوحة الإرشادية موجودة','مثبتة على الحامل بالارتفاع الصحيح']},
+hose:{n:'صندوق خرطوم حريق',p:'HR',f:30,rd:[],chk:['الصندوق سليم ويفتح بسهولة','الخرطوم ملفوف وسليم بدون تشققات','الفوهة موجودة وتعمل','محبس التغذية يفتح ولا يسرب','المكان غير معاق واللوحة موجودة']},
+hydrant:{n:'حنفية حريق خارجية',p:'HYD',f:30,rd:[],chk:['الحنفية سليمة وغير معاقة','الأغطية والجنزير موجودة','الصمام يفتح ويغلق بسهولة','لا يوجد تسريب','العلامة واللوحة واضحة']},
+eyewash:{n:'دش طوارئ / غسيل عين',p:'EW',f:7,rd:[],chk:['تم التشغيل دقيقة والمياه نظيفة','أغطية الفوهات موجودة','الوصول سهل وغير معاق','اللوحة الإرشادية موجودة']},
+elight:{n:'إضاءة طوارئ / مخرج',p:'EL',f:30,rd:[],chk:['تضيء عند فصل التيار','البطارية تكفي عند الاختبار','اللوحة واضحة ومثبتة']},
+firstaid:{n:'صندوق إسعافات أولية',p:'FA',f:30,rd:[],chk:['المحتويات كاملة حسب القائمة','لا توجد مواد منتهية الصلاحية','الصندوق نظيف ومكانه واضح']}
+};
+
+/* ---------- storage (IndexedDB, falls back to memory) ---------- */
+const mem={obs:new Map(),equip:new Map(),insp:new Map(),kv:new Map()};
+let db=null;
+const idb=()=>new Promise(res=>{try{const r=indexedDB.open('hse-log',1);r.onupgradeneeded=()=>{for(const s of Object.keys(mem))if(!r.result.objectStoreNames.contains(s))r.result.createObjectStore(s,{keyPath:'id'})};r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>res()}catch(e){res()}});
+const getAll=s=>new Promise(res=>{if(!db)return res([]);try{const q=db.transaction(s).objectStore(s).getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])}catch(e){res([])}});
+function put(s,v){mem[s].set(v.id,v);if(db)try{db.transaction(s,'readwrite').objectStore(s).put(v)}catch(e){}}
+function del(s,id){mem[s].delete(id);if(db)try{db.transaction(s,'readwrite').objectStore(s).delete(id)}catch(e){}}
+const list=s=>[...mem[s].values()];
+let cfg={id:'cfg',name:'',site:'جهينة — المصانع الدولية',
+areas:['عنبر التتراباك','خطوط التعبئة','منطقة CIP والكيماويات','غرفة الغلايات','غرفة الأمونيا والتبريد','غرف التبريد والتجميد','المخازن','ورشة الصيانة','غرفة مضخات الحريق','غرفة الكهرباء','البوابة الرئيسية','ساحة التريلات','المكاتب'],
+depts:['الصيانة','الإنتاج','المخازن','الجودة','الأمن','المقاول','الكهرباء'],lastArea:'',lastDept:'الصيانة'};
+const saveCfg=()=>put('kv',cfg);
+
+/* ---------- helpers ---------- */
+const isOD=o=>o.status==='open'&&o.due!=null&&o.due<sod();
+function readPhoto(file,max=1100){return new Promise(res=>{if(!file)return res(null);const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.62))};img.onerror=()=>res(null);img.src=fr.result};fr.onerror=()=>res(null);fr.readAsDataURL(file)})}
+function lastInspMap(){const m=new Map();for(const x of list('insp')){const p=m.get(x.eq);if(!p||x.ts>p.ts)m.set(x.eq,x)}return m}
+function eqStates(){const m=lastInspMap();return list('equip').map(e=>{const d=EQ[e.type]||EQ.ext;const last=m.get(e.id);const next=last?last.ts+d.f*DAY:null;const days=next==null?-1:Math.round((sod(next)-sod())/DAY);return{e,d,last,next,days,never:!last}}).sort((a,b)=>a.days-b.days)}
+function stInfo(s){if(s.never)return{t:'لم يُفحص بعد',c:'var(--red)'};if(s.days<0)return{t:'متأخر '+(-s.days)+' يوم',c:'var(--red)'};if(s.days===0)return{t:'مستحق اليوم',c:'var(--amb)'};if(s.days<=2)return{t:'بعد '+s.days+' يوم',c:'var(--amb)'};return{t:'التالي '+fD(s.next),c:'var(--ok)'}}
+function nextCode(type){const p=EQ[type].p;let n=0;for(const e of list('equip')){const m=String(e.code).match(new RegExp('^'+p+'-(\\d+)$'));if(m)n=Math.max(n,+m[1])}return p+'-'+String(n+1).padStart(type==='ext'?3:2,'0')}
+const appUrl=()=>location.origin+location.pathname;
+function qrSvg(text,cell=4){try{const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:cell,margin:2,scalable:true})}catch(e){return''}}
+function download(name,data,type){try{const b=data instanceof Blob?data:new Blob([data],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم تجهيز الملف: '+name)}catch(e){toast('التنزيل غير متاح هنا — افتح التطبيق من الموبايل')}}
+function csv(rows){return '﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n')}
+function doPrint(html){$('#print').innerHTML=html;setTimeout(()=>{try{window.print()}catch(e){toast('الطباعة غير متاحة هنا')}},250)}
+
+/* ---------- toast / confirm ---------- */
+let tT;function toast(m,label,fn){const t=$('#toast');t.querySelector('span').textContent=m;const b=t.querySelector('button');b.hidden=!label;b.textContent=label||'';b.onclick=()=>{t.classList.remove('on');fn&&fn()};t.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('on'),label?6000:2600)}
+function ask(m,yes='تأكيد'){return new Promise(res=>{$('#dlgm').textContent=m;$('#dlgy').textContent=yes;$('#dlg').classList.add('on');const done=v=>{$('#dlg').classList.remove('on');res(v)};$('#dlgy').onclick=()=>done(true);$('#dlgn').onclick=()=>done(false)})}
+
+/* ---------- sheet ---------- */
+let stream=null;
+function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+function sheet(title,html){const s=$('#sheet');s.innerHTML=`<header><button class="ib" data-act="close" aria-label="إغلاق">${ic.back}</button><b>${esc(title)}</b></header><div class="body">${html}</div>`;s.classList.add('open');s.scrollTop=0;document.body.style.overflow='hidden'}
+function closeSheet(){stopCam();$('#sheet').classList.remove('open');$('#sheet').innerHTML='';document.body.style.overflow='';render()}
+
+/* ---------- views ---------- */
+let tab='home',oF='open',oQ='',oA='',fF='all';
+const tile=(l,n,go,c)=>`<button class="tile" data-go="${go}" style="--c:${c}"><b>${n}</b><span>${l}</span></button>`;
+function obsCard(o){const t=TYPES[o.type],s=SEV[o.sev],od=isOD(o);return `<button class="card" data-obs="${esc(o.id)}">${o.photo?`<img src="${o.photo}" alt="">`:`<span class="ph0">${ic.cam}</span>`}<span class="t"><b>${esc(o.desc||t.n)}</b><span class="meta"><span class="badge" style="--c:${t.c}">${t.n}</span><span><span class="dot" style="--c:${s.c}"></span> ${s.n}</span><span>${esc(o.area)}</span></span><span class="meta"><span>${fD(o.ts)} ${fT(o.ts)}</span>${o.status==='closed'?'<span style="color:var(--ok);font-weight:700">مغلقة ✓</span>':`<span style="${od?'color:var(--red);font-weight:700':''}">${esc(o.dept||'')} · حتى ${fD(o.due)}</span>`}</span></span></button>`}
+function eqCard(s){const st=stInfo(s);return `<button class="card" data-eq="${esc(s.e.id)}"><span class="ph0" style="color:${PUMP.includes(s.e.type)?'var(--red)':'var(--mut)'}">${ic.fire}</span><span class="t"><b>${esc(s.e.code)} · ${esc(s.e.name||s.d.n)}</b><span class="meta"><span>${esc(s.d.n)}</span><span>${esc(s.e.loc||'')}</span></span><span class="meta"><span style="color:${st.c};font-weight:700">${st.t}</span>${s.last?`<span>آخر فحص ${fD(s.last.ts)}${s.last.fails?' — '+s.last.fails+' بنود غير سليمة':''}</span>`:''}</span></span></button>`}
+
+function vHome(){
+ const o=list('obs'),open=o.filter(x=>x.status==='open'),od=open.filter(isOD),cr=open.filter(x=>x.sev==3);
+ const es=eqStates(),due=es.filter(s=>s.days<=0);
+ const recent=[...open].sort((a,b)=>b.ts-a.ts).slice(0,5);
+ return `<section class="hero"><p>${cfg.name?'أهلاً '+esc(cfg.name)+' · ':''}${new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'})}</p>
+ <button class="big" data-act="new">${ic.cam}<span>تسجيل ملاحظة<small>صورة + تصنيف في ثوانٍ</small></span></button>
+ <button class="big alt" data-act="scan">${ic.qr}<span>مسح QR لمعدة إطفاء<small>يفتح قائمة الفحص مباشرة</small></span></button></section>
+ <div class="tiles">${tile('ملاحظات مفتوحة',open.length,'obs:open','var(--k)')}${tile('متأخرة عن موعدها',od.length,'obs:od','var(--red)')}${tile('حرجة مفتوحة',cr.length,'obs:crit','var(--red)')}${tile('فحوص إطفاء مستحقة',due.length,'fire:due','var(--amb)')}</div>
+ ${due.length?`<h3>معدات إطفاء مستحقة الفحص</h3>${due.slice(0,5).map(eqCard).join('')}${due.length>5?`<button class="btn ln w" data-go="fire:due">عرض الكل (${due.length})</button>`:''}`:''}
+ <h3>آخر الملاحظات المفتوحة</h3>${recent.length?recent.map(obsCard).join(''):'<p class="empty">لا توجد ملاحظات مفتوحة</p>'}
+ ${!o.length&&!es.length?`<div class="card" style="cursor:default;display:block"><b>التطبيق فارغ.</b><p class="mut sm" style="margin:4px 0 10px">أضف بيانات تجريبية لترى كيف يعمل، ويمكنك حذفها لاحقاً من الإعدادات.</p><button class="btn y" data-act="demo">إضافة بيانات تجريبية</button></div>`:''}`}
+
+function vObs(){
+ let o=list('obs').sort((a,b)=>b.ts-a.ts);
+ const cnt={open:o.filter(x=>x.status==='open').length,od:o.filter(isOD).length,crit:o.filter(x=>x.status==='open'&&x.sev==3).length,closed:o.filter(x=>x.status==='closed').length,all:o.length};
+ const f={open:x=>x.status==='open',od:isOD,crit:x=>x.status==='open'&&x.sev==3,closed:x=>x.status==='closed',all:()=>true}[oF];
+ o=o.filter(f);if(oA)o=o.filter(x=>x.area===oA);
+ if(oQ){const q=oQ.toLowerCase();o=o.filter(x=>(x.desc+' '+x.area+' '+x.dept).toLowerCase().includes(q))}
+ const lab={open:'مفتوحة',od:'متأخرة',crit:'حرجة',closed:'مغلقة',all:'الكل'};
+ return `<h2>الملاحظات</h2><div class="chips">${Object.keys(lab).map(k=>`<button class="chip ${oF===k?'on':''}" data-of="${k}">${lab[k]} (${cnt[k]})</button>`).join('')}</div>
+ <div class="row" style="margin-bottom:10px"><input class="inp" id="oq" placeholder="بحث…" value="${esc(oQ)}"><select class="inp" id="oa"><option value="">كل المناطق</option>${cfg.areas.map(a=>`<option ${a===oA?'selected':''}>${esc(a)}</option>`).join('')}</select></div>
+ ${o.length?o.map(obsCard).join(''):'<p class="empty">لا توجد نتائج</p>'}`}
+
+function vFire(){
+ const all=eqStates();let es=all;
+ if(fF==='due')es=all.filter(s=>s.days<=0);else if(fF!=='all')es=all.filter(s=>s.e.type===fF);
+ const types=[...new Set(all.map(s=>s.e.type))];
+ const ok=all.filter(s=>s.days>0).length;
+ return `<h2>معدات الإطفاء والطوارئ</h2>
+ <div class="tiles" style="margin-bottom:12px">${tile('إجمالي المعدات',all.length,'fire:all','var(--k)')}${tile('مستحق / متأخر',all.filter(s=>s.days<=0).length,'fire:due','var(--red)')}${tile('ضمن الموعد',ok,'fire:all','var(--ok)')}${tile('نسبة الالتزام',all.length?Math.round(ok/all.length*100)+'%':'—','fire:all','var(--amb)')}</div>
+ <div class="grid2" style="margin-bottom:10px"><button class="btn y" data-act="scan">${ic.qr} مسح QR</button><button class="btn" data-act="addeq">${ic.plus} إضافة معدة</button></div>
+ <div class="chips"><button class="chip ${fF==='all'?'on':''}" data-ff="all">الكل</button><button class="chip ${fF==='due'?'on':''}" data-ff="due">المستحق</button>${types.map(t=>`<button class="chip ${fF===t?'on':''}" data-ff="${t}">${EQ[t].n}</button>`).join('')}</div>
+ ${es.length?es.map(eqCard).join(''):'<p class="empty">لا توجد معدات. أضف المعدات مرة واحدة، ثم اطبع أكواد QR والصقها عليها.</p>'}
+ ${all.length?`<button class="btn ln w" data-act="labels" style="margin-top:8px">${ic.qr} طباعة ملصقات QR ${fF!=='all'?'(المعروض فقط)':'(الكل)'}</button>`:''}`}
+
+let rFrom=iso(sod()-29*DAY),rTo=iso(Date.now());
+function rangeData(){const a=fromIso(rFrom)||0,b=(fromIso(rTo)||Date.now())+DAY;const obs=list('obs').filter(x=>x.ts>=a&&x.ts<b).sort((x,y)=>x.ts-y.ts);const insp=list('insp').filter(x=>x.ts>=a&&x.ts<b).sort((x,y)=>x.ts-y.ts);return{a,b,obs,insp}}
+function kpis(obs){const cl=obs.filter(x=>x.status==='closed');const avg=cl.length?cl.reduce((s,x)=>s+(x.closeTs-x.ts),0)/cl.length/DAY:0;return{n:obs.length,cl:cl.length,pct:obs.length?Math.round(cl.length/obs.length*100):0,open:obs.length-cl.length,od:obs.filter(isOD).length,crit:obs.filter(x=>x.sev==3).length,avg:avg.toFixed(1)}}
+const countBy=(arr,fn)=>{const m=new Map();for(const x of arr){const k=fn(x);m.set(k,(m.get(k)||0)+1)}return[...m].sort((a,b)=>b[1]-a[1])};
+const bars=(rows,c)=>{const mx=Math.max(1,...rows.map(r=>r[1]));return `<div class="bars">${rows.map(([k,v])=>`<div class="b"><span>${esc(k)}</span><span><i style="width:${v/mx*100}%;${c?'--c:'+c:''}"></i></span><em>${v}</em></div>`).join('')}</div>`};
+function vRep(){
+ const{obs,insp}=rangeData(),k=kpis(obs);
+ const fails=insp.reduce((s,x)=>s+(x.fails||0),0);
+ return `<h2>التقارير</h2>
+ <div class="chips"><button class="chip" data-rp="0">اليوم</button><button class="chip" data-rp="6">آخر 7 أيام</button><button class="chip" data-rp="m">هذا الشهر</button><button class="chip" data-rp="29">آخر 30 يوم</button></div>
+ <div class="row"><label class="fld">من<input type="date" id="rf" value="${rFrom}"></label><label class="fld">إلى<input type="date" id="rt" value="${rTo}"></label></div>
+ <div class="kp"><div><b>${k.n}</b><span>ملاحظات مسجلة</span></div><div><b>${k.pct}%</b><span>نسبة الإغلاق</span></div><div><b>${k.avg}</b><span>متوسط أيام الإغلاق</span></div><div><b style="color:var(--red)">${k.od}</b><span>متأخرة</span></div><div><b>${k.crit}</b><span>حرجة</span></div><div><b>${insp.length}</b><span>فحوص إطفاء (${fails} بند غير سليم)</span></div></div>
+ ${obs.length?`<h3>حسب النوع</h3>${bars(countBy(obs,x=>TYPES[x.type].n))}<h3>أكثر المناطق ملاحظات</h3>${bars(countBy(obs,x=>x.area).slice(0,6))}<h3>المفتوح حسب القسم المسؤول</h3>${bars(countBy(obs.filter(x=>x.status==='open'),x=>x.dept||'—'),'var(--red)')}<h3>أكثر الملاحظات تكراراً</h3>${bars(countBy(obs,x=>x.desc).slice(0,5))}`:'<p class="empty">لا توجد ملاحظات في هذه الفترة</p>'}
+ <h3>تصدير</h3>
+ <div class="grid2"><button class="btn y" data-act="pdf">تقرير PDF بالصور</button><button class="btn" data-act="shift">${ic.share} ملخص الوردية</button><button class="btn ln" data-act="xobs">Excel — الملاحظات</button><button class="btn ln" data-act="xinsp">Excel — فحوص الإطفاء</button></div>
+ <p class="mut sm">تقرير PDF: يفتح نافذة الطباعة، اختر "حفظ كـ PDF".</p>
+ <h3>نسخة احتياطية</h3><p class="mut sm" style="margin-top:0">البيانات محفوظة على هذا الجهاز فقط. خذ نسخة احتياطية أسبوعياً.</p>
+ <div class="grid2"><button class="btn ln" data-act="backup">تصدير نسخة</button><label class="btn ln">استيراد نسخة<input type="file" accept=".json" id="restore" hidden></label></div>`}
+
+function render(){
+ $('#main').innerHTML={home:vHome,obs:vObs,fire:vFire,rep:vRep}[tab]();
+ $('#tabs').innerHTML=[['home','الرئيسية',ic.home],['obs','الملاحظات',ic.list],['fire','الإطفاء',ic.fire],['rep','التقارير',ic.chart]].map(([k,l,i])=>`<button class="${tab===k?'on':''}" data-tab="${k}">${i}${l}</button>`).join('');
+ $('#fab').style.display=tab==='home'||tab==='obs'?'grid':'none';
+}
+
+/* ---------- observation form ---------- */
+let draft=null;
+function obsForm(pre={}){
+ draft={type:pre.type||'cond',sev:pre.sev||2,area:pre.area||cfg.lastArea||'',dept:cfg.lastDept||'الصيانة',desc:'',photo:null,dueSet:false,...pre};
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ sheet('ملاحظة جديدة',`
+ <label class="photo" id="phbox"><span>${ic.cam}<br>التقط صورة (اختياري)</span><input type="file" accept="image/*" capture="environment" id="phin"></label>
+ <div class="fld">نوع الملاحظة<div class="seg" id="tseg">${Object.entries(TYPES).map(([k,t])=>`<button type="button" data-t="${k}" style="--c:${t.c}">${t.n}<small>${t.e}</small></button>`).join('')}</div></div>
+ <div class="fld">اختيار سريع<div class="chips wrap" id="tpl"></div></div>
+ <label class="fld">الوصف<div class="row"><textarea id="desc" placeholder="اكتب أو اختر من الأعلى…"></textarea>${SR?`<button type="button" class="ib" id="mic" style="flex:none;background:var(--card);height:84px" aria-label="إملاء صوتي">${ic.mic}</button>`:''}</div></label>
+ <div class="fld">المنطقة<div class="chips wrap" id="arch">${cfg.areas.map(a=>`<button type="button" class="chip" data-a="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>
+ <div class="fld">درجة الخطورة<div class="seg" id="sseg">${[1,2,3].map(k=>`<button type="button" data-s="${k}" style="--c:${SEV[k].c}">${SEV[k].n}</button>`).join('')}</div></div>
+ <div class="row"><label class="fld">القسم المسؤول<select id="dept">${cfg.depts.map(d=>`<option ${d===draft.dept?'selected':''}>${esc(d)}</option>`).join('')}</select></label><label class="fld">موعد الإصلاح<input type="date" id="due"></label></div>
+ <div class="sticky"><button class="btn y w" data-act="saveobs">حفظ الملاحظة</button></div>`);
+ const paint=()=>{
+  document.querySelectorAll('#tseg button').forEach(b=>b.classList.toggle('on',b.dataset.t===draft.type));
+  document.querySelectorAll('#sseg button').forEach(b=>b.classList.toggle('on',+b.dataset.s===draft.sev));
+  document.querySelectorAll('#arch .chip').forEach(b=>b.classList.toggle('on',b.dataset.a===draft.area));
+  $('#tpl').innerHTML=TPL[draft.type].map(t=>`<button type="button" class="chip" data-tp="${esc(t)}">${esc(t)}</button>`).join('');
+  if(!draft.dueSet)$('#due').value=iso(sod()+SEV[draft.sev].d*DAY);
+ };
+ paint();
+ if(pre.desc)$('#desc').value=pre.desc;
+ $('#tseg').onclick=e=>{const b=e.target.closest('[data-t]');if(b){draft.type=b.dataset.t;paint()}};
+ $('#sseg').onclick=e=>{const b=e.target.closest('[data-s]');if(b){draft.sev=+b.dataset.s;paint()}};
+ $('#arch').onclick=e=>{const b=e.target.closest('[data-a]');if(b){draft.area=b.dataset.a;paint()}};
+ $('#tpl').onclick=e=>{const b=e.target.closest('[data-tp]');if(b){$('#desc').value=b.dataset.tp;b.parentNode.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b))}};
+ $('#due').onchange=()=>{draft.dueSet=true};
+ $('#phin').onchange=async e=>{const p=await readPhoto(e.target.files[0]);if(p){draft.photo=p;$('#phbox span').outerHTML=`<img src="${p}" alt="">`;const im=$('#phbox img');if(im)im.src=p}};
+ const mic=$('#mic');if(mic)mic.onclick=()=>{try{const r=new SR();r.lang='ar-EG';r.interimResults=false;mic.style.background='var(--y)';r.onresult=ev=>{const t=ev.results[0][0].transcript;const d=$('#desc');d.value=(d.value?d.value+' ':'')+t};r.onend=()=>{mic.style.background='var(--card)'};r.onerror=()=>{mic.style.background='var(--card)';toast('الإملاء الصوتي يحتاج اتصالاً بالإنترنت')};r.start()}catch(e){toast('الإملاء الصوتي غير متاح')}};
+}
+function saveObs(){
+ const desc=$('#desc').value.trim();
+ if(!draft.area){toast('اختر المنطقة');$('#arch').scrollIntoView({block:'center'});return}
+ if(!desc&&!draft.photo){toast('اكتب وصفاً أو التقط صورة');return}
+ const o={id:uid(),ts:Date.now(),type:draft.type,sev:draft.sev,area:draft.area,desc:desc||TYPES[draft.type].n,dept:$('#dept').value,due:fromIso($('#due').value),photo:draft.photo,status:'open',by:cfg.name,src:draft.src||'walk',eq:draft.eq||null};
+ put('obs',o);cfg.lastArea=o.area;cfg.lastDept=o.dept;saveCfg();
+ closeSheet();toast('تم الحفظ ✓','مشاركة واتساب',()=>shareObs(o));
+}
+
+/* ---------- observation detail / close ---------- */
+function obsDetail(id){
+ const o=mem.obs.get(id);if(!o)return;const t=TYPES[o.type],s=SEV[o.sev];
+ sheet(t.n,`
+ ${o.photo||o.closePhoto?`<div class="ph">${o.photo?`<figure><img src="${o.photo}" alt=""><figcaption>قبل</figcaption></figure>`:''}${o.closePhoto?`<figure><img src="${o.closePhoto}" alt=""><figcaption>بعد الإصلاح</figcaption></figure>`:''}</div>`:''}
+ <h2 style="margin-top:12px">${esc(o.desc)}</h2>
+ <dl class="kv"><dt>الحالة</dt><dd>${o.status==='closed'?'<span style="color:var(--ok)">مغلقة في '+fD(o.closeTs)+'</span>':isOD(o)?'<span style="color:var(--red)">متأخرة</span>':'مفتوحة'}</dd><dt>الخطورة</dt><dd><span class="dot" style="--c:${s.c}"></span> ${s.n}</dd><dt>المنطقة</dt><dd>${esc(o.area)}</dd><dt>المسؤول</dt><dd>${esc(o.dept)}</dd><dt>الموعد</dt><dd>${fD(o.due)}</dd><dt>التسجيل</dt><dd>${fD(o.ts)} ${fT(o.ts)}${o.by?' — '+esc(o.by):''}</dd>${o.src==='insp'?'<dt>المصدر</dt><dd>فحص معدة إطفاء</dd>':''}${o.closeNote?`<dt>الإجراء</dt><dd>${esc(o.closeNote)}</dd>`:''}</dl>
+ ${o.status==='open'?`<h3>إغلاق الملاحظة</h3><label class="photo" id="cbox" style="min-height:110px"><span>${ic.cam}<br>صورة بعد الإصلاح</span><input type="file" accept="image/*" capture="environment" id="cin"></label><label class="fld">الإجراء المتخذ<textarea id="cnote" placeholder="مثال: تم تغيير الطفاية بأخرى صالحة"></textarea></label><button class="btn g w" data-act="closeobs" data-id="${esc(o.id)}">إغلاق الملاحظة</button>`:''}
+ <div class="grid2" style="margin-top:10px"><button class="btn ln" data-act="shareobs" data-id="${esc(o.id)}">${ic.share} مشاركة</button><button class="btn ln" style="color:var(--red)" data-act="delobs" data-id="${esc(o.id)}">حذف</button></div>`);
+ let cp=null;const ci=$('#cin');if(ci)ci.onchange=async e=>{cp=await readPhoto(e.target.files[0]);if(cp)$('#cbox').innerHTML=`<img src="${cp}" alt="">`};
+ $('#sheet').dataset.cp='';obsDetail.getCp=()=>cp;
+}
+function shareText(o){return `⚠️ ${TYPES[o.type].n} — خطورة ${SEV[o.sev].n}\n📍 ${o.area}\n📝 ${o.desc}\n🔧 المسؤول: ${o.dept} — حتى ${fD(o.due)}\n🕒 ${fD(o.ts)} ${fT(o.ts)}${cfg.name?'\n— '+cfg.name:''}`}
+async function shareObs(o){const text=shareText(o);try{if(o.photo&&navigator.canShare){const b=await (await fetch(o.photo)).blob();const f=new File([b],'observation.jpg',{type:'image/jpeg'});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],text});return}}}catch(e){if(e&&e.name==='AbortError')return}openWa(text)}
+function openWa(text){const a=document.createElement('a');a.href='https://wa.me/?text='+encodeURIComponent(text);a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
+
+/* ---------- equipment ---------- */
+function eqForm(id){
+ const e=id?mem.equip.get(id):null;const type=e?e.type:'ext';
+ sheet(e?'تعديل معدة':'إضافة معدة',`
+ <label class="fld">نوع المعدة<select id="etype" ${e?'disabled':''}>${Object.entries(EQ).map(([k,d])=>`<option value="${k}" ${k===type?'selected':''}>${d.n} — فحص كل ${d.f} يوم</option>`).join('')}</select></label>
+ <label class="fld">الكود (يُطبع على ملصق QR)<input id="ecode" dir="ltr" value="${esc(e?e.code:nextCode(type))}"></label>
+ <label class="fld">الاسم / الوصف<input id="ename" value="${esc(e?e.name:'')}" placeholder="مثال: بودرة 6 كجم / مضخة رقم 1"></label>
+ <label class="fld">المكان<input id="eloc" list="areasDL" value="${esc(e?e.loc:'')}" placeholder="اختر أو اكتب"><datalist id="areasDL">${cfg.areas.map(a=>`<option value="${esc(a)}">`).join('')}</datalist></label>
+ <label class="fld">ملاحظات (رقم مسلسل، تاريخ آخر صيانة من الشركة…)<input id="enote" value="${esc(e?e.note||'':'')}"></label>
+ ${e?'':'<label class="fld">عدد المعدات المتشابهة (لإضافة مجموعة طفايات دفعة واحدة)<input id="eqty" type="number" min="1" max="200" value="1"></label>'}
+ <div class="sticky"><button class="btn y w" data-act="saveeq" data-id="${esc(id||'')}">حفظ</button></div>`);
+ const ty=$('#etype');if(!e)ty.onchange=()=>{$('#ecode').value=nextCode(ty.value)};
+}
+function saveEq(id){
+ const code=$('#ecode').value.trim().toUpperCase();if(!code){toast('اكتب الكود');return}
+ const ex=id?mem.equip.get(id):null;
+ if(list('equip').some(x=>x.code.toUpperCase()===code&&x.id!==id)){toast('هذا الكود مستخدم');return}
+ if(ex){Object.assign(ex,{code,name:$('#ename').value.trim(),loc:$('#eloc').value.trim(),note:$('#enote').value.trim()});put('equip',ex);eqSheet(ex.id);return}
+ const type=$('#etype').value,q=Math.max(1,Math.min(200,+$('#eqty').value||1));
+ for(let i=0;i<q;i++){const c=i===0?code:nextCode(type);put('equip',{id:uid(),type,code:c,name:$('#ename').value.trim(),loc:$('#eloc').value.trim(),note:$('#enote').value.trim(),ts:Date.now()})}
+ tab='fire';closeSheet();toast(q>1?`تمت إضافة ${q} معدات`:'تمت الإضافة')
+}
+function eqSheet(id){
+ const e=mem.equip.get(id);if(!e)return;const d=EQ[e.type];const s=eqStates().find(x=>x.e.id===id);const st=stInfo(s);
+ const hist=list('insp').filter(x=>x.eq===id).sort((a,b)=>b.ts-a.ts);
+ sheet(e.code+' · '+d.n,`
+ <div class="row" style="align-items:flex-start"><div><h2 style="margin:0">${esc(e.name||d.n)}</h2><p class="mut" style="margin:2px 0">${esc(e.loc||'')}</p><p style="color:${st.c};font-weight:800;margin:6px 0">${st.t}</p><p class="mut sm" style="margin:0">فحص كل ${d.f} يوم · ${d.chk.length} بند${d.rd.length?' + '+d.rd.length+' قراءات':''}</p></div><div class="qrbox" style="flex:none">${qrSvg(appUrl()+'#eq-'+encodeURIComponent(e.code))}</div></div>
+ <button class="btn y w" style="margin-top:14px" data-act="inspect" data-id="${esc(id)}">بدء الفحص الآن</button>
+ <h3>سجل الفحوص (${hist.length})</h3>
+ ${hist.length?`<div class="scroll"><table class="h"><tr><th>التاريخ</th><th>النتيجة</th>${d.rd.slice(0,3).map(r=>`<th>${esc(r.n)}</th>`).join('')}</tr>${hist.map(h=>`<tr><td>${fD(h.ts)}<br><span class="mut sm">${esc(h.by||'')}</span></td><td style="color:${h.fails?'var(--red)':'var(--ok)'};font-weight:700">${h.fails?h.fails+' غير سليم':'سليم'}</td>${d.rd.slice(0,3).map(r=>`<td dir="ltr">${esc(h.rd?.[r.k]??'')}</td>`).join('')}</tr>`).join('')}</table></div>`:'<p class="mut">لا توجد فحوص بعد</p>'}
+ ${e.note?`<p class="mut sm">${esc(e.note)}</p>`:''}
+ <div class="grid2" style="margin-top:14px"><button class="btn ln" data-act="editeq" data-id="${esc(id)}">تعديل</button><button class="btn ln" style="color:var(--red)" data-act="deleq" data-id="${esc(id)}">حذف</button></div>`);
+}
+let ins=null;
+function inspSheet(id){
+ const e=mem.equip.get(id),d=EQ[e.type];ins={eq:id,res:{},photo:null};
+ sheet('فحص '+e.code,`
+ <p style="margin:0 0 4px;font-weight:800">${esc(e.name||d.n)}</p><p class="mut sm" style="margin:0 0 10px">${esc(e.loc||'')} · ✓ سليم · ✗ غير سليم · — لا ينطبق</p>
+ <button class="btn ln w" data-act="allok">كل البنود سليمة ✓</button>
+ <div id="chks">${d.chk.map((q,i)=>`<div class="chk"><span class="q">${esc(q)}</span><span class="tri" data-i="${i}"><button type="button" class="ok" data-v="ok" aria-label="سليم">✓</button><button type="button" class="no" data-v="nok" aria-label="غير سليم">✗</button><button type="button" class="na" data-v="na" aria-label="لا ينطبق">—</button></span></div>`).join('')}</div>
+ ${d.rd.length?`<h3>القراءات</h3><div class="rd">${d.rd.map(r=>`<label class="fld">${esc(r.n)} (${esc(r.u)})${r.min!=null?` <span class="mut sm">الحد الأدنى ${r.min}</span>`:''}<input type="number" inputmode="decimal" step="any" data-rk="${r.k}" ${r.min!=null?`data-min="${r.min}"`:''} dir="ltr"></label>`).join('')}</div>`:''}
+ <label class="fld">ملاحظات<textarea id="inote"></textarea></label>
+ <label class="photo" id="ibox" style="min-height:100px"><span>${ic.cam}<br>صورة (اختياري)</span><input type="file" accept="image/*" capture="environment" id="iin"></label>
+ <p class="mut sm">أي بند غير سليم يتحول تلقائياً إلى ملاحظة مفتوحة على قسم الصيانة.</p>
+ <div class="sticky"><button class="btn y w" data-act="saveinsp">حفظ الفحص</button></div>`);
+ $('#chks').onclick=ev=>{const b=ev.target.closest('[data-v]');if(!b)return;const g=b.parentNode;ins.res[g.dataset.i]=b.dataset.v;g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
+ document.querySelectorAll('[data-rk]').forEach(inp=>inp.oninput=()=>{inp.classList.toggle('bad',inp.dataset.min!=null&&inp.value!==''&&+inp.value<+inp.dataset.min)});
+ $('#iin').onchange=async ev=>{ins.photo=await readPhoto(ev.target.files[0]);if(ins.photo)$('#ibox').innerHTML=`<img src="${ins.photo}" alt="">`};
+}
+function saveInsp(){
+ const e=mem.equip.get(ins.eq),d=EQ[e.type];
+ const miss=d.chk.findIndex((_,i)=>!ins.res[i]);
+ if(miss>=0){toast('باقي بنود لم تُحدد');document.querySelectorAll('.chk')[miss].scrollIntoView({block:'center'});return}
+ const rd={},failTxt=[];
+ d.chk.forEach((q,i)=>{if(ins.res[i]==='nok')failTxt.push(q)});
+ document.querySelectorAll('[data-rk]').forEach(inp=>{if(inp.value!==''){rd[inp.dataset.rk]=inp.value;const r=d.rd.find(x=>x.k===inp.dataset.rk);if(r.min!=null&&+inp.value<r.min)failTxt.push(`${r.n} ${inp.value} ${r.u} (أقل من ${r.min})`)}});
+ const rec={id:uid(),eq:e.id,ts:Date.now(),res:ins.res,rd,note:$('#inote').value.trim(),photo:ins.photo,by:cfg.name,fails:failTxt.length,failTxt};
+ put('insp',rec);
+ if(failTxt.length){const sev=PUMP.includes(e.type)?3:2;put('obs',{id:uid(),ts:Date.now(),type:'cond',sev,area:e.loc||'معدات الإطفاء',desc:`${d.n} ${e.code}: ${failTxt.join('، ')}`,dept:'الصيانة',due:sod()+SEV[sev].d*DAY,photo:ins.photo,status:'open',by:cfg.name,src:'insp',eq:e.id})}
+ closeSheet();toast(failTxt.length?`تم الحفظ — ${failTxt.length} بند غير سليم تحول لملاحظة`:'تم الحفظ — المعدة سليمة ✓');
+}
+
+/* ---------- QR scan ---------- */
+async function scan(){
+ sheet('مسح كود QR',`<div class="scan" id="scbox"><video id="vid" playsinline muted></video><div class="frame"></div></div><p class="mut" id="scmsg">وجّه الكاميرا نحو كود المعدة</p><label class="fld">أو اكتب كود المعدة<input id="mcode" dir="ltr" placeholder="FE-001" autocapitalize="characters"></label><button class="btn w" data-act="mcode">فتح</button>`);
+ if(!('BarcodeDetector' in window)||!navigator.mediaDevices?.getUserMedia){$('#scbox').remove();$('#scmsg').textContent='الماسح المدمج غير مدعوم على هذا الجهاز. امسح الكود بكاميرا الموبايل العادية وسيفتح التطبيق على المعدة، أو اكتب الكود.';return}
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=$('#vid');if(!v){stopCam();return}v.srcObject=stream;await v.play();const bd=new BarcodeDetector({formats:['qr_code']});
+  const loop=async()=>{if(!stream)return;try{const r=await bd.detect(v);if(r.length){handleCode(r[0].rawValue);return}}catch(e){}setTimeout(loop,180)};loop()}
+ catch(e){stopCam();const b=$('#scbox');if(b)b.remove();const m=$('#scmsg');if(m)m.textContent='تعذر فتح الكاميرا. اسمح للتطبيق باستخدامها أو اكتب الكود.'}
+}
+function handleCode(raw){stopCam();const m=String(raw).match(/#eq-(.+)$/);let code=m?m[1]:raw;try{code=decodeURIComponent(code)}catch(e){}code=code.trim().toUpperCase();const e=list('equip').find(x=>x.code.toUpperCase()===code);if(e){if(navigator.vibrate)navigator.vibrate(60);eqSheet(e.id)}else{toast('لا توجد معدة بالكود '+code)}}
+
+/* ---------- reports ---------- */
+function pdfReport(){
+ const{a,b,obs,insp}=rangeData(),k=kpis(obs);
+ const row=(o,i)=>`<tr><td>${i+1}</td><td>${fD(o.ts)}</td><td>${esc(o.area)}</td><td>${TYPES[o.type].n}</td><td>${SEV[o.sev].n}</td><td>${esc(o.desc)}</td><td>${esc(o.dept)}</td><td>${fD(o.due)}</td><td>${o.status==='closed'?'مغلقة '+fD(o.closeTs):isOD(o)?'متأخرة':'مفتوحة'}</td><td>${o.photo?`<img src="${o.photo}">`:''}</td><td>${o.closePhoto?`<img src="${o.closePhoto}">`:''}</td></tr>`;
+ doPrint(`<h1>تقرير السلامة والأمن — ${esc(cfg.site)}</h1><p>الفترة: ${fD(a)} إلى ${fD(b-DAY)} · إعداد: ${esc(cfg.name||'—')} · تاريخ الإصدار: ${fD(Date.now())}</p>
+ <table><tr><th>ملاحظات مسجلة</th><th>مغلقة</th><th>نسبة الإغلاق</th><th>مفتوحة</th><th>متأخرة</th><th>حرجة</th><th>متوسط أيام الإغلاق</th><th>فحوص إطفاء</th></tr><tr><td>${k.n}</td><td>${k.cl}</td><td>${k.pct}%</td><td>${k.open}</td><td>${k.od}</td><td>${k.crit}</td><td>${k.avg}</td><td>${insp.length}</td></tr></table>
+ <h2>الملاحظات</h2><table><tr><th>#</th><th>التاريخ</th><th>المنطقة</th><th>النوع</th><th>الخطورة</th><th>الوصف</th><th>المسؤول</th><th>الموعد</th><th>الحالة</th><th>قبل</th><th>بعد</th></tr>${obs.map(row).join('')||'<tr><td colspan="11">لا يوجد</td></tr>'}</table>
+ <h2>فحوص معدات الإطفاء والطوارئ</h2><table><tr><th>التاريخ</th><th>الكود</th><th>المعدة</th><th>المكان</th><th>النتيجة</th><th>البنود غير السليمة</th><th>القراءات</th><th>بواسطة</th></tr>${insp.map(x=>{const e=mem.equip.get(x.eq)||{};const d=EQ[e.type]||{rd:[],n:''};return `<tr><td>${fD(x.ts)} ${fT(x.ts)}</td><td dir="ltr">${esc(e.code||'')}</td><td>${esc(d.n)}</td><td>${esc(e.loc||'')}</td><td>${x.fails?'غير سليم':'سليم'}</td><td>${esc((x.failTxt||[]).join('، '))}</td><td>${d.rd.filter(r=>x.rd?.[r.k]!=null).map(r=>esc(r.n)+': '+esc(x.rd[r.k])+' '+esc(r.u)).join('<br>')}</td><td>${esc(x.by||'')}</td></tr>`}).join('')||'<tr><td colspan="8">لا يوجد</td></tr>'}</table>
+ <div class="sig"><span>مسؤول السلامة: ....................</span><span>مدير المصنع: ....................</span></div>`)}
+function xObs(){const{obs}=rangeData();download(`ملاحظات_${rFrom}_${rTo}.csv`,csv([['التاريخ','الوقت','المنطقة','النوع','Type','الخطورة','الوصف','القسم المسؤول','موعد الإصلاح','الحالة','تاريخ الإغلاق','أيام الإغلاق','الإجراء','المصدر','بواسطة'],...obs.map(o=>[fD(o.ts),fT(o.ts),o.area,TYPES[o.type].n,TYPES[o.type].e,SEV[o.sev].n,o.desc,o.dept,fD(o.due),o.status==='closed'?'مغلقة':isOD(o)?'متأخرة':'مفتوحة',o.closeTs?fD(o.closeTs):'',o.closeTs?((o.closeTs-o.ts)/DAY).toFixed(1):'',o.closeNote||'',o.src==='insp'?'فحص إطفاء':'جولة',o.by||''])]),'text/csv')}
+function xInsp(){const{insp}=rangeData();const keys=[];for(const d of Object.values(EQ))for(const r of d.rd)if(!keys.find(k=>k.k===r.k&&k.n===r.n))keys.push(r);download(`فحوص_الإطفاء_${rFrom}_${rTo}.csv`,csv([['التاريخ','الوقت','الكود','المعدة','المكان','النتيجة','عدد البنود غير السليمة','البنود غير السليمة','ملاحظات','بواسطة',...keys.map(r=>r.n+' ('+r.u+')')],...insp.map(x=>{const e=mem.equip.get(x.eq)||{};const d=EQ[e.type]||{n:'',rd:[]};return[fD(x.ts),fT(x.ts),e.code||'',d.n,e.loc||'',x.fails?'غير سليم':'سليم',x.fails||0,(x.failTxt||[]).join('، '),x.note||'',x.by||'',...keys.map(r=>d.rd.some(q=>q.k===r.k&&q.n===r.n)?(x.rd?.[r.k]??''):'')]})]),'text/csv')}
+function shiftSummary(){
+ const a=sod(),o=list('obs').filter(x=>x.ts>=a),ins=list('insp').filter(x=>x.ts>=a);
+ const openCrit=list('obs').filter(x=>x.status==='open'&&x.sev==3);
+ const closedToday=list('obs').filter(x=>x.closeTs>=a).length;
+ const due=eqStates().filter(s=>s.days<=0);
+ const t=`📋 ملخص الوردية — ${fD(Date.now())}\n${cfg.name?'👷 '+cfg.name+'\n':''}\n• ملاحظات جديدة: ${o.length} (سلوكية ${o.filter(x=>x.type==='act').length} · وضع غير آمن ${o.filter(x=>x.type==='cond').length} · أمنية ${o.filter(x=>x.type==='sec').length})\n• تم إغلاق: ${closedToday}\n• فحوص إطفاء اليوم: ${ins.length}${ins.some(x=>x.fails)?' — بها مشاكل: '+ins.filter(x=>x.fails).map(x=>(mem.equip.get(x.eq)||{}).code).join('، '):''}\n• معدات مستحقة الفحص: ${due.length}\n${openCrit.length?`\n🔴 حرجة مفتوحة (${openCrit.length}):\n`+openCrit.slice(0,8).map(x=>`- ${x.area}: ${x.desc} (${x.dept})`).join('\n'):''}`;
+ sheet('ملخص الوردية',`<textarea class="inp" style="min-height:300px" id="stxt">${esc(t)}</textarea><div class="grid2" style="margin-top:10px"><button class="btn g" data-act="wa">${ic.share} واتساب</button><button class="btn ln" data-act="copy">نسخ</button></div>`)}
+function labels(){const es=(fF==='all'?eqStates():fF==='due'?eqStates().filter(s=>s.days<=0):eqStates().filter(s=>s.e.type===fF)).sort((a,b)=>a.e.code.localeCompare(b.e.code));
+ doPrint(`<div class="lbls">${es.map(s=>`<div class="lbl">${qrSvg(appUrl()+'#eq-'+encodeURIComponent(s.e.code),3)}<b>${esc(s.e.code)}</b><div>${esc(s.d.n)}</div><div>${esc(s.e.loc||'')}</div><small>امسح الكود لتسجيل الفحص</small></div>`).join('')}</div>`)}
+
+/* ---------- settings / demo / backup ---------- */
+function settings(){sheet('الإعدادات',`
+ <label class="fld">اسمك (يظهر في التقارير)<input id="sname" value="${esc(cfg.name)}"></label>
+ <label class="fld">اسم الموقع<input id="ssite" value="${esc(cfg.site)}"></label>
+ <label class="fld">المناطق (كل منطقة في سطر)<textarea id="sareas" style="min-height:200px">${esc(cfg.areas.join('\n'))}</textarea></label>
+ <label class="fld">الأقسام المسؤولة (كل قسم في سطر)<textarea id="sdepts" style="min-height:140px">${esc(cfg.depts.join('\n'))}</textarea></label>
+ <button class="btn y w" data-act="savecfg">حفظ</button>
+ <h3>البيانات</h3><p class="mut sm">${list('obs').length} ملاحظة · ${list('equip').length} معدة · ${list('insp').length} فحص — محفوظة على هذا الجهاز.</p>
+ ${list('obs').some(x=>x.demo)||list('equip').some(x=>x.demo)?'<button class="btn ln w" data-act="cleardemo">حذف البيانات التجريبية</button>':''}`)}
+function demo(){
+ const now=Date.now(),mk=(type,code,name,loc)=>{const e={id:uid(),type,code,name,loc,note:'',ts:now,demo:true};put('equip',e);return e};
+ const p1=mk('pump_el','FPE-01','المضخة الكهربائية الرئيسية','غرفة مضخات الحريق'),p2=mk('pump_diesel','FPD-01','مضخة الديزل الاحتياطية','غرفة مضخات الحريق'),p3=mk('pump_jockey','FPJ-01','مضخة الجوكي','غرفة مضخات الحريق');
+ mk('panel','FAP-01','لوحة الإنذار الرئيسية','البوابة الرئيسية');mk('valve','SPV-01','صمامات رشاشات المخازن','المخازن');
+ ['عنبر التتراباك','عنبر التتراباك','منطقة CIP والكيماويات','غرفة الغلايات','المخازن','ورشة الصيانة'].forEach((l,i)=>mk('ext','FE-00'+(i+1),i%2?'CO2 6 كجم':'بودرة 12 كجم',l));
+ mk('eyewash','EW-01','دش طوارئ CIP','منطقة CIP والكيماويات');mk('hose','HR-01','صندوق خرطوم','عنبر التتراباك');
+ const fe=list('equip').filter(e=>e.type==='ext');
+ put('insp',{id:uid(),eq:p1.id,ts:now-9*DAY,res:{},rd:{ps:'2.1',pd:'9.5',pon:'6.5',amp:'48',rt:'10'},fails:0,failTxt:[],by:'تجريبي',demo:true});
+ put('insp',{id:uid(),eq:p2.id,ts:now-3*DAY,res:{},rd:{fuel:'80',b1:'25.6',b2:'25.4',oil:'3.8',tmp:'78',pd:'9.8',hrs:'412',rt:'30'},fails:0,failTxt:[],by:'تجريبي',demo:true});
+ put('insp',{id:uid(),eq:p3.id,ts:now-6*DAY,res:{},rd:{on:'7',off:'8'},fails:0,failTxt:[],by:'تجريبي',demo:true});
+ fe.slice(0,4).forEach((e,i)=>put('insp',{id:uid(),eq:e.id,ts:now-(10+i*8)*DAY,res:{},rd:{},fails:0,failTxt:[],by:'تجريبي',demo:true}));
+ const ob=(d,type,sev,area,desc,dept,closed)=>put('obs',{id:uid(),ts:now-d*DAY,type,sev,area,desc,dept,due:sod(now-d*DAY)+SEV[sev].d*DAY,photo:null,status:closed?'closed':'open',closeTs:closed?now-(d-1)*DAY:null,closeNote:closed?'تم الإصلاح':'',by:'تجريبي',src:'walk',demo:true});
+ ob(5,'cond',3,'غرفة الأمونيا والتبريد','رائحة أمونيا قرب الكمبروسر رقم 2','الصيانة',false);
+ ob(4,'act',2,'عنبر التتراباك','عدم ارتداء نظارة الوقاية','الإنتاج',true);
+ ob(2,'cond',2,'المخازن','مخرج طوارئ معاق بالبالتات','المخازن',false);
+ ob(1,'sec',1,'البوابة الرئيسية','زائر بدون باج','الأمن',true);
+ ob(0,'cond',2,'منطقة CIP والكيماويات','تسريب مياه/زيت على الأرض','الصيانة',false);
+ render();toast('تمت إضافة بيانات تجريبية')}
+function backup(){const data={v:1,at:Date.now(),cfg,obs:list('obs'),equip:list('equip'),insp:list('insp')};download(`نسخة_سجل_السلامة_${iso(Date.now())}.json`,JSON.stringify(data),'application/json')}
+async function restore(file){try{const d=JSON.parse(await file.text());if(!d||!Array.isArray(d.obs))throw 0;if(!await ask(`استيراد ${d.obs.length} ملاحظة و${(d.equip||[]).length} معدة؟ سيتم دمجها مع البيانات الحالية.`,'استيراد'))return;for(const s of ['obs','equip','insp'])for(const v of d[s]||[])if(v&&v.id)put(s,v);if(d.cfg){cfg={...cfg,...d.cfg,id:'cfg'};saveCfg()}render();toast('تم الاستيراد')}catch(e){toast('الملف غير صالح')}}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async ev=>{
+ const t=ev.target.closest('[data-act],[data-go],[data-obs],[data-eq],[data-tab],[data-of],[data-ff],[data-rp]');if(!t)return;
+ const d=t.dataset;
+ if(d.tab){tab=d.tab;render();scrollTo(0,0);return}
+ if(d.go){const[a,b]=d.go.split(':');tab=a;if(a==='obs')oF=b;if(a==='fire')fF=b;render();scrollTo(0,0);return}
+ if(d.of){oF=d.of;render();return}
+ if(d.ff){fF=d.ff;render();return}
+ if(d.rp){const n=Date.now();rTo=iso(n);if(d.rp==='m'){const x=new Date(n);rFrom=iso(new Date(x.getFullYear(),x.getMonth(),1).getTime())}else rFrom=iso(sod()-(+d.rp)*DAY);render();return}
+ if(d.obs){obsDetail(d.obs);return}
+ if(d.eq){eqSheet(d.eq);return}
+ const id=d.id;
+ switch(d.act){
+  case 'close':closeSheet();break;
+  case 'new':obsForm();break;
+  case 'saveobs':saveObs();break;
+  case 'closeobs':{const o=mem.obs.get(id);const cp=obsDetail.getCp&&obsDetail.getCp();const note=$('#cnote').value.trim();if(!cp&&!note){toast('أضف صورة بعد الإصلاح أو اكتب الإجراء');return}Object.assign(o,{status:'closed',closeTs:Date.now(),closePhoto:cp,closeNote:note});put('obs',o);closeSheet();toast('تم إغلاق الملاحظة ✓');break}
+  case 'shareobs':shareObs(mem.obs.get(id));break;
+  case 'delobs':if(await ask('حذف هذه الملاحظة نهائياً؟','حذف')){del('obs',id);closeSheet()}break;
+  case 'scan':scan();break;
+  case 'mcode':{const v=$('#mcode').value;if(v.trim())handleCode(v);break}
+  case 'addeq':eqForm();break;
+  case 'editeq':eqForm(id);break;
+  case 'saveeq':saveEq(id||null);break;
+  case 'deleq':if(await ask('حذف المعدة وكل سجل فحوصها؟','حذف')){for(const x of list('insp'))if(x.eq===id)del('insp',x.id);del('equip',id);closeSheet()}break;
+  case 'inspect':inspSheet(id);break;
+  case 'allok':document.querySelectorAll('#chks .tri').forEach(g=>{ins.res[g.dataset.i]='ok';g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v==='ok'))});break;
+  case 'saveinsp':saveInsp();break;
+  case 'labels':labels();break;
+  case 'pdf':pdfReport();break;
+  case 'xobs':xObs();break;
+  case 'xinsp':xInsp();break;
+  case 'shift':shiftSummary();break;
+  case 'wa':openWa($('#stxt').value);break;
+  case 'copy':try{await navigator.clipboard.writeText($('#stxt').value);toast('تم النسخ')}catch(e){$('#stxt').select();toast('حدد النص وانسخه')}break;
+  case 'backup':backup();break;
+  case 'settings':settings();break;
+  case 'savecfg':{cfg.name=$('#sname').value.trim();cfg.site=$('#ssite').value.trim();const ar=$('#sareas').value.split('\n').map(x=>x.trim()).filter(Boolean),dp=$('#sdepts').value.split('\n').map(x=>x.trim()).filter(Boolean);if(ar.length)cfg.areas=ar;if(dp.length)cfg.depts=dp;saveCfg();closeSheet();toast('تم الحفظ');break}
+  case 'demo':demo();break;
+  case 'cleardemo':if(await ask('حذف كل البيانات التجريبية؟','حذف')){for(const s of ['obs','equip','insp'])for(const v of list(s))if(v.demo)del(s,v.id);closeSheet();toast('تم الحذف')}break;
+ }
+});
+document.addEventListener('input',e=>{if(e.target.id==='oq'){oQ=e.target.value;const pos=e.target.selectionStart;render();const q=$('#oq');q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}}});
+document.addEventListener('change',e=>{if(e.target.id==='oa'){oA=e.target.value;render()}if(e.target.id==='rf'){rFrom=e.target.value;render()}if(e.target.id==='rt'){rTo=e.target.value;render()}if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0])});
+const net=()=>document.body.classList.toggle('offline',!navigator.onLine);addEventListener('online',net);addEventListener('offline',net);
+function hashOpen(){if(location.hash.startsWith('#eq-')){const h=location.hash;try{history.replaceState(null,'',location.pathname)}catch(e){}handleCode(h)}}
+addEventListener('hashchange',hashOpen);
+
+(async()=>{
+ document.querySelector('[data-act=settings]').innerHTML=ic.gear;$('#fab').innerHTML=ic.plus;
+ await idb();
+ for(const s of ['obs','equip','insp','kv'])for(const v of await getAll(s))mem[s].set(v.id,v);
+ const c=mem.kv.get('cfg');if(c)cfg={...cfg,...c};
+ net();render();hashOpen();
+ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+ if('serviceWorker' in navigator&&/^https:|localhost|127\.0\.0\.1/.test(location.href)){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+})();
+}
+</script>
+</body>
+</html>
