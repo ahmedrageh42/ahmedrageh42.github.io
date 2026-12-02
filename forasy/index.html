@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="فرصي">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>فرصي</title>
+<style>
+:root{
+  --bg:#f4f6f8; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
+  --acc:#0f766e; --acc2:#14b8a6; --accbg:#ccfbf1; --warn:#b45309; --warnbg:#fef3c7;
+  --bad:#b91c1c; --badbg:#fee2e2; --good:#15803d; --goodbg:#dcfce7; --work:#1d4ed8; --workbg:#dbeafe;
+  --r:14px; --shadow:0 1px 2px rgba(15,23,42,.06),0 4px 14px rgba(15,23,42,.05);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0b1220; --card:#111a2e; --ink:#e5e7eb; --muted:#94a3b8; --line:#1f2a44;
+  --acc:#2dd4bf; --acc2:#14b8a6; --accbg:#0f3b38; --warn:#fbbf24; --warnbg:#3b2f0e;
+  --bad:#f87171; --badbg:#3b1414; --good:#4ade80; --goodbg:#0f2e1b; --work:#93c5fd; --workbg:#172554;
+  --shadow:none;}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Arabic","Segoe UI","Noto Sans Arabic",Tahoma,sans-serif;font-size:16px;line-height:1.6}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+#app{display:flex;min-height:100vh}
+nav.side{width:220px;background:var(--card);border-inline-end:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;flex-shrink:0}
+nav.side .brand{font-weight:800;font-size:22px;color:var(--acc);padding:4px 10px 16px}
+nav.side button{display:flex;gap:10px;align-items:center;width:100%;padding:11px 12px;border:0;background:none;border-radius:10px;cursor:pointer;font-size:15px;text-align:start}
+nav.side button.on{background:var(--accbg);color:var(--acc);font-weight:700}
+main{flex:1;min-width:0;padding:20px 22px 110px;max-width:1100px;margin:0 auto;width:100%}
+nav.bottom{display:none}
+@media (max-width:820px){
+  nav.side{display:none}
+  main{padding:calc(14px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom))}
+  nav.bottom{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:20}
+  nav.bottom button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;font-size:11px;gap:2px;padding:4px 0;color:var(--muted)}
+  nav.bottom button .i{font-size:20px}
+  nav.bottom button.on{color:var(--acc);font-weight:700}
+}
+h1{font-size:24px;margin:0 0 4px}
+h2{font-size:18px;margin:22px 0 10px}
+.sub{color:var(--muted);font-size:14px;margin-bottom:14px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--shadow)}
+.grid{display:grid;gap:12px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kpi .v{font-size:26px;font-weight:800}
+.kpi .l{color:var(--muted);font-size:13px}
+.list{display:flex;flex-direction:column;gap:10px}
+.item{cursor:pointer}
+.item .t{font-weight:700}
+.item .m{color:var(--muted);font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.chip{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;background:var(--line);color:var(--ink);white-space:nowrap}
+.chip.acc{background:var(--accbg);color:var(--acc)} .chip.work{background:var(--workbg);color:var(--work)}
+.chip.warn{background:var(--warnbg);color:var(--warn)} .chip.bad{background:var(--badbg);color:var(--bad)} .chip.good{background:var(--goodbg);color:var(--good)}
+.btn{border:0;border-radius:11px;padding:10px 16px;background:var(--acc);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;justify-content:center}
+@media (prefers-color-scheme:dark){.btn{color:#04201d}}
+.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+.btn.soft{background:var(--accbg);color:var(--acc)}
+.btn.danger{background:var(--badbg);color:var(--bad)}
+.btn.sm{padding:6px 11px;font-size:14px;border-radius:9px}
+.btn:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label.f{display:block;margin-bottom:12px}
+label.f>span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px;font-weight:600}
+input[type=text],input[type=tel],input[type=password],input[type=date],input[type=number],input[type=search],select,textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--acc)}
+textarea{min-height:90px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:520px){.two{grid-template-columns:1fr}}
+.quick textarea{min-height:70px;background:var(--card)}
+.empty{color:var(--muted);text-align:center;padding:26px 10px;font-size:14px}
+.md{font-size:15px}
+.md h2{font-size:16px;margin:16px 0 6px;color:var(--acc)}
+.md h3{font-size:15px;margin:12px 0 4px}
+.md p{margin:6px 0}
+.md ul,.md ol{padding-inline-start:22px;margin:6px 0}
+.md table{border-collapse:collapse;width:100%;font-size:13px;display:block;overflow-x:auto}
+.md th,.md td{border:1px solid var(--line);padding:6px 8px;text-align:start;vertical-align:top}
+.md th{background:var(--bg)}
+.sheet-bg{position:fixed;inset:0;background:rgba(2,6,23,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media (min-width:821px){.sheet-bg{align-items:center}}
+.sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+@media (min-width:821px){.sheet{border-radius:18px}}
+.sheet .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;position:sticky;top:-18px;background:var(--card);padding:6px 0;z-index:2}
+.sheet .hd b{font-size:18px}
+.x{border:0;background:var(--bg);border-radius:99px;width:34px;height:34px;font-size:18px;cursor:pointer}
+.center-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;width:100%}
+.auth{max-width:380px;width:100%}
+.auth .logo{font-size:44px;text-align:center}
+.auth h1{text-align:center}
+.auth .sub{text-align:center}
+.toast{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:90;font-size:14px;max-width:90vw}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.loading{display:flex;gap:10px;align-items:center;color:var(--muted);padding:14px 0}
+.lvl{display:inline-flex;gap:3px;vertical-align:middle}
+.lvl i{width:12px;height:8px;border-radius:3px;background:var(--line);display:inline-block}
+.lvl i.on{background:var(--acc)}
+.stars button{border:0;background:var(--bg);border-radius:8px;padding:6px 10px;margin-inline-end:4px;cursor:pointer}
+.stars button.on{background:var(--acc);color:#fff}
+.q{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.q .qt{font-weight:700;margin-bottom:8px}
+.q label{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;border-radius:8px;cursor:pointer}
+.q label.right{background:var(--goodbg)} .q label.wrong{background:var(--badbg)}
+.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px;gap:3px;flex-wrap:wrap}
+.seg button{flex:1;border:0;background:none;padding:7px 8px;border-radius:8px;cursor:pointer;font-size:13px;white-space:nowrap}
+.seg button.on{background:var(--card);font-weight:700;box-shadow:var(--shadow)}
+.note{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px}
+.info{background:var(--accbg);color:var(--acc);border-radius:10px;padding:10px 12px;font-size:14px}
+.score{font-weight:800;color:var(--acc)}
+.fb{display:flex;gap:6px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.tool{cursor:pointer;text-align:start}
+.tool .e{font-size:24px}
+.tool b{display:block;margin-top:4px}
+.tool small{color:var(--muted)}
+a{color:var(--acc)}
+.pill-select{display:flex;gap:6px;flex-wrap:wrap}
+.pill-select label{border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:13px;cursor:pointer}
+.pill-select input{display:none}
+.pill-select input:checked+span{color:var(--acc);font-weight:700}
+.pill-select label:has(input:checked){background:var(--accbg);border-color:var(--acc)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { marked } from 'https://cdn.jsdelivr.net/npm/marked@12/lib/marked.esm.js';
+import DOMPurify from 'https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.es.mjs';
+
+/* ================= الإعدادات ================= */
+const SUPABASE_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
+const EMAIL_DOMAIN = 'fleet.app';
+const DEMO = new URLSearchParams(location.search).has('demo');
+
+const sb = DEMO ? null : createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+
+const OPP_STATUS = ['جديدة','قيد الدراسة','جارية','مؤجلة','تمت بنجاح','لم تنجح','مرفوضة'];
+const OPEN_STATUS = ['جديدة','قيد الدراسة','جارية','مؤجلة'];
+const OPP_CATS = ['سيارات وتجارة','صيانة وخدمات','قطع غيار واستيراد','عقارات','توريدات','تعليم وتدريب','استشارات','تقنية','أخرى'];
+const SKILL_CATS = ['فنية','إدارية','مالية','تقنية','بيع وتفاوض','لغات','أخرى'];
+const SKILL_STATUS = ['أتقنها','أتعلمها','مقترحة'];
+const CIRCLES = { civil: 'مدني', work: 'عمل', both: 'الاثنين' };
+const LEVELS = ['','مبتدئ','أساسي','متوسط','متقدم','خبير'];
+
+/* ================= أدوات عامة ================= */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtDate = d => d ? new Date(d).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const money = n => (n || n === 0) && n !== '' ? Number(n).toLocaleString('ar-EG') + ' ج.م' : '';
+const md = t => DOMPurify.sanitize(marked.parse(String(t || '')));
+function toast(msg, ms = 2600) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), ms); }
+const lvlBar = n => `<span class="lvl">${[1,2,3,4,5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
+
+/* ================= التشفير ================= */
+const enc = new TextEncoder(), dec = new TextDecoder();
+function b64(buf) { const a = new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); }
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let KEY = null;
+async function deriveKey(pass, saltB64) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(saltB64), iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function encryptObj(o, key = KEY) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(o)));
+  return { iv: b64(iv), data: b64(ct) };
+}
+async function decryptObj(iv, data, key = KEY) {
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, key, unb64(data));
+  return JSON.parse(dec.decode(pt));
+}
+
+/* ================= IndexedDB لحفظ المفتاح على الجهاز ================= */
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open('forasy', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function idbGet(k) { const db = await idb(); return new Promise(res => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); }
+async function idbSet(k, v) { const db = await idb(); return new Promise(res => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); }); }
+async function idbDel(k) { const db = await idb(); return new Promise(res => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => res(); }); }
+
+/* ================= طبقة البيانات (Supabase أو وضع التجربة) ================= */
+let USER = null;
+const store = {
+  async list() {
+    if (DEMO) return JSON.parse(localStorage.getItem('demo_rows') || '[]');
+    const { data, error } = await sb.from('opp_vault').select('id,kind,iv,data,created_at,updated_at');
+    if (error) throw error; return data;
+  },
+  async insert(kind, iv, data) {
+    if (DEMO) { const rows = await this.list(); const row = { id: crypto.randomUUID(), kind, iv, data, created_at: new Date().toISOString() }; rows.push(row); localStorage.setItem('demo_rows', JSON.stringify(rows)); return row.id; }
+    const { data: r, error } = await sb.from('opp_vault').insert({ kind, iv, data }).select('id').single();
+    if (error) throw error; return r.id;
+  },
+  async update(id, iv, data) {
+    if (DEMO) { const rows = await this.list(); const r = rows.find(x => x.id === id); if (r) { r.iv = iv; r.data = data; } localStorage.setItem('demo_rows', JSON.stringify(rows)); return; }
+    const { error } = await sb.from('opp_vault').update({ iv, data, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) throw error;
+  },
+  async remove(id) {
+    if (DEMO) { localStorage.setItem('demo_rows', JSON.stringify((await this.list()).filter(x => x.id !== id))); return; }
+    const { error } = await sb.from('opp_vault').delete().eq('id', id);
+    if (error) throw error;
+  },
+};
+
+const DB = { profile: null, contacts: [], opps: [], skills: [], insights: [] };
+const KIND2KEY = { profile: 'profile', contact: 'contacts', opportunity: 'opps', skill: 'skills', insight: 'insights' };
+
+async function loadAll() {
+  const rows = await store.list();
+  DB.profile = null; DB.contacts = []; DB.opps = []; DB.skills = []; DB.insights = [];
+  for (const r of rows) {
+    if (r.kind === 'keycheck') continue;
+    try {
+      const o = await decryptObj(r.iv, r.data); o._id = r.id; o._kind = r.kind;
+      if (r.kind === 'profile') DB.profile = o; else DB[KIND2KEY[r.kind]].push(o);
+    } catch (e) { console.warn('تعذر فك تشفير سجل', r.id); }
+  }
+  const byDate = (a, b) => (b.created || '').localeCompare(a.created || '');
+  DB.opps.sort(byDate); DB.insights.sort(byDate); DB.contacts.sort((a, b) => (a.code || '').localeCompare(b.code || ''));
+  if (!DB.profile) { DB.profile = defaultProfile(); await save('profile', DB.profile); }
+}
+async function save(kind, obj) {
+  const { _id, _kind, ...clean } = obj;
+  clean.updated = new Date().toISOString();
+  if (!clean.created) clean.created = clean.updated;
+  Object.assign(obj, { created: clean.created, updated: clean.updated });
+  const { iv, data } = await encryptObj(clean);
+  if (_id) await store.update(_id, iv, data);
+  else { obj._id = await store.insert(kind, iv, data); obj._kind = kind; if (kind !== 'profile' && !DB[KIND2KEY[kind]].includes(obj)) DB[KIND2KEY[kind]].unshift(obj); }
+  return obj;
+}
+async function removeObj(obj) {
+  await store.remove(obj._id);
+  const arr = DB[KIND2KEY[obj._kind]]; if (Array.isArray(arr)) { const i = arr.indexOf(obj); if (i > -1) arr.splice(i, 1); }
+}
+
+function defaultProfile() {
+  return {
+    name: 'أحمد راجح',
+    roles: 'مسؤول فني عن مركبات في جهة حكومية (العمل الرسمي)',
+    businesses: 'مركز صيانة سيارات (300 م²)\nمغسلة سيارات Carzila – الشيخ زايد (الخمايل)\nتجارة سيارات شبه جديدة قليلة الكيلومترات\nصفقة استيراد قطع غيار مع شريك بالخارج',
+    experience: 'تشغيل وصيانة الأساطيل، تصميم سير العمل في مراكز الخدمة، تخطيط الأعمال، بناء تطبيقات بسيطة لإدارة المصروفات',
+    studies: 'ماجستير إدارة الأعمال (MBA) – جارٍ',
+    assets: 'ورشة صيانة 300 م²، مغسلة سيارات',
+    languages: 'العربية، الإنجليزية (متوسط)',
+    time_per_week: '', capital: '', income_goal: '', interests: '',
+    constraints: 'لا أستخدم صفتي الرسمية أو علاقات العمل لمصلحة خاصة',
+  };
+}
+
+/* ================= الذكاء الاصطناعي ================= */
+function aiContext(extra = {}) {
+  return {
+    today: today(),
+    profile: (({ _id, _kind, created, updated, ...p }) => p)(DB.profile || {}),
+    skills: DB.skills.map(s => ({ name: s.name, category: s.category, level: s.level, level_source: s.tests?.length ? 'اختبار' : 'تقدير ذاتي', target: s.target, status: s.status, last_test: s.tests?.at(-1)?.date })),
+    contacts: DB.contacts.map(c => ({ code: c.code, circle: CIRCLES[c.circle], field: c.field, has: c.has, needs: c.needs, trust: c.trust, notes: (c.notes || '').slice(0, 400) })),
+    opportunities: DB.opps.map(o => ({ id: o._id?.slice(0, 8), title: o.title, details: (o.text || '').slice(0, 800), circle: CIRCLES[o.circle], category: o.category, status: o.status, value_egp: o.value, contacts: (o.contacts || []).map(codeOf), ai_score: o.score, next: o.next })),
+    feedback_history: DB.insights.slice(0, 25).map(i => ({ type: i.type, title: i.title, summary: (i.text || '').slice(0, 280), rating: i.rating === 1 ? 'مفيدة' : i.rating === -1 ? 'غير مفيدة' : 'بلا تقييم', note: i.note })),
+    ...extra,
+  };
+}
+const codeOf = id => DB.contacts.find(c => c._id === id)?.code || '';
+
+async function ai(mode, extra = {}) {
+  const payload = aiContext(extra);
+  if (DEMO) return demoAI(mode, payload);
+  const { data, error } = await sb.functions.invoke('opp-ai', { body: { mode, payload } });
+  if (error) throw new Error(error.context?.status === 401 ? 'هذا الحساب غير مسموح له باستخدام المستشار. سجّل الدخول بحساب ahmedrageh.' : 'تعذر الاتصال بالخادم: ' + (error.message || ''));
+  if (data?.error === 'missing_key') throw new Error('لم يُضبط مفتاح Claude بعد. أضف ANTHROPIC_API_KEY في Supabase ← Edge Functions ← Secrets.');
+  if (data?.error) throw new Error('خطأ من خدمة التحليل: ' + (data.detail || data.error));
+  return data;
+}
+function demoAI(mode, p) {
+  return new Promise(r => setTimeout(() => {
+    if (mode === 'skills_suggest') return r({ data: { summary: 'هذه نتيجة تجريبية. في النسخة الحقيقية ستصلك اقتراحات مبنية على بياناتك.', items: [
+      { name: 'تسعير خدمات الصيانة (Service Pricing)', category: 'مالية', priority: 'عالية', why: 'تملك مركز صيانة', income_link: 'رفع هامش الربح 10–15%', course: 'كورس تسعير خدمات على Coursera', duration: '3 أسابيع', how_to_test: 'سعّر 5 أوامر شغل حقيقية وقارن بالسوق' },
+      { name: 'التفاوض (Negotiation)', category: 'بيع وتفاوض', priority: 'متوسطة', why: 'تجارة السيارات تعتمد عليه', income_link: '5–10 آلاف ج.م إضافية لكل سيارة', course: 'Successful Negotiation – Coursera', duration: '6 أسابيع', how_to_test: 'سجّل 3 صفقات ونسبة الخصم التي حصلت عليها' }] } });
+    if (mode === 'test_gen') return r({ data: { questions: [1,2,3,4,5].map(i => ({ q: `سؤال تجريبي رقم ${i} عن ${p.focus?.name}`, options: ['خيار أ','خيار ب','خيار ج','خيار د'], answer: i % 4, level: i, explain: 'شرح تجريبي' })), practical: 'اكتب في 5 أسطر كيف تطبق هذه المهارة في مركز الصيانة.', rubric: 'وضوح، واقعية، أرقام' } });
+    if (mode === 'test_grade') return r({ data: { level: Math.max(1, Math.round((p.mcq_score || 0) / 2)), summary: 'تقييم تجريبي.', strengths: ['نقطة قوة تجريبية'], gaps: ['فجوة تجريبية'], next_steps: ['خطوة تجريبية'], opportunities: ['فرصة تجريبية'] } });
+    r({ text: `## الخلاصة\nهذا **رد تجريبي** (وضع التجربة). في النسخة الحقيقية سيحلل Claude بياناتك فعليًا.\n\n## الخطوات التالية\n1. خطوة أولى\n2. خطوة ثانية\n\n| الطرف أ | الطرف ب | الفكرة |\n|---|---|---|\n| C-001 | C-002 | مثال |\n\nSCORE: 7\nNEXT: اتصل بصاحب الفرصة خلال يومين` });
+  }, 700));
+}
+function parseScore(text) {
+  const s = text.match(/SCORE:\s*(\d+(?:\.\d+)?)/i), n = text.match(/NEXT:\s*(.+)/i);
+  const clean = text.replace(/^\s*SCORE:.*$/gim, '').replace(/^\s*NEXT:.*$/gim, '').trim();
+  return { score: s ? Math.min(10, Number(s[1])) : null, next: n ? n[1].trim() : null, clean };
+}
+
+/* ================= Face ID (WebAuthn) ================= */
+const bioKey = () => 'bio:' + (USER?.id || 'demo');
+const bioAvailable = async () => !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.());
+async function bioRegister() {
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    rp: { name: 'فرصي' },
+    user: { id: enc.encode((USER?.id || 'demo').slice(0, 60)), name: USER?.email || 'demo', displayName: 'فرصي' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+    timeout: 60000 } });
+  localStorage.setItem(bioKey(), b64(cred.rawId));
+}
+async function bioVerify() {
+  const id = localStorage.getItem(bioKey()); if (!id) return true;
+  await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(id) }], userVerification: 'required', timeout: 60000 } });
+  return true;
+}
+
+/* ================= الإقلاع والدخول ================= */
+const root = $('#root');
+async function boot() {
+  if (DEMO) { USER = { id: 'demo', email: 'demo' }; }
+  else {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return screenLogin();
+    USER = session.user;
+  }
+  KEY = await idbGet('key:' + USER.id);
+  if (!KEY) return screenPass();
+  if (localStorage.getItem(bioKey())) return screenLock();
+  await enterApp();
+}
+
+function screenLogin() {
+  root.innerHTML = `<div class="center-screen"><form class="auth card" id="f">
+    <div class="logo">💡</div><h1>فرصي</h1><div class="sub">سجل الفرص والأشخاص والمهارات</div>
+    <label class="f"><span>اسم المستخدم</span><input type="text" name="u" autocomplete="username" required dir="ltr"></label>
+    <label class="f"><span>كلمة المرور</span><input type="password" name="p" autocomplete="current-password" required dir="ltr"></label>
+    <button class="btn" style="width:100%">دخول</button>
+    <p class="sub" style="margin-top:12px">نفس حساب تطبيق مصروفات الأسطول.</p></form></div>`;
+  $('#f').onsubmit = async e => {
+    e.preventDefault(); const f = e.target; const b = $('button', f); b.disabled = true;
+    let u = f.u.value.trim(); if (!u.includes('@')) u = `${u.toLowerCase()}@${EMAIL_DOMAIN}`;
+    const { error } = await sb.auth.signInWithPassword({ email: u, password: f.p.value });
+    b.disabled = false;
+    if (error) return toast('بيانات الدخول غير صحيحة');
+    boot();
+  };
+}
+
+async function getKeycheck() { return (await store.list()).find(r => r.kind === 'keycheck'); }
+
+async function screenPass() {
+  root.innerHTML = `<div class="center-screen"><div class="loading"><span class="spin"></span> جارٍ التحميل…</div></div>`;
+  let kc; try { kc = await getKeycheck(); } catch (e) { root.innerHTML = `<div class="center-screen"><div class="card auth"><p>تعذر الاتصال: ${esc(e.message)}</p><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div></div>`; return; }
+  const first = !kc;
+  root.innerHTML = `<div class="center-screen"><form class="auth card" id="f">
+    <div class="logo">🔐</div><h1>${first ? 'أنشئ كلمة سر التشفير' : 'كلمة سر التشفير'}</h1>
+    <div class="sub">${first ? 'بياناتك تُشفّر على جهازك قبل رفعها، ولا يستطيع أحد قراءتها بدون هذه الكلمة.' : 'أدخلها مرة واحدة على هذا الجهاز.'}</div>
+    ${first ? `<div class="note" style="margin-bottom:12px">⚠️ لو نسيتها تضيع البيانات نهائيًا. اكتبها في مكان آمن.</div>` : ''}
+    <label class="f"><span>كلمة سر التشفير (8 أحرف على الأقل)</span><input type="password" name="p" minlength="8" required autocomplete="new-password"></label>
+    ${first ? `<label class="f"><span>تأكيدها</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>` : ''}
+    <button class="btn" style="width:100%">${first ? 'إنشاء وفتح' : 'فتح'}</button>
+    ${DEMO ? '' : `<p style="text-align:center"><a href="#" id="lo">تسجيل خروج</a></p>`}</form></div>`;
+  $('#lo') && ($('#lo').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); });
+  $('#f').onsubmit = async e => {
+    e.preventDefault(); const f = e.target; const b = $('button', f);
+    if (first && f.p.value !== f.p2.value) return toast('كلمتا السر غير متطابقتين');
+    b.disabled = true; b.innerHTML = '<span class="spin"></span>';
+    try {
+      if (first) {
+        const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+        KEY = await deriveKey(f.p.value, salt);
+        const chk = await encryptObj({ ok: true });
+        await store.insert('keycheck', 'plain', JSON.stringify({ salt, ...chk }));
+      } else {
+        const { salt, iv, data } = JSON.parse(kc.data);
+        const k = await deriveKey(f.p.value, salt);
+        await decryptObj(iv, data, k); KEY = k;
+      }
+      await idbSet('key:' + USER.id, KEY);
+      await enterApp();
+      if (await bioAvailable() && !localStorage.getItem(bioKey())) setTimeout(() => offerBio(), 600);
+    } catch (err) { b.disabled = false; b.textContent = 'فتح'; toast('كلمة السر غير صحيحة'); }
+  };
+}
+
+function screenLock() {
+  root.innerHTML = `<div class="center-screen"><div class="auth card" style="text-align:center">
+    <div class="logo">🙂</div><h1>فرصي مقفل</h1><div class="sub">افتح باستخدام Face ID أو Touch ID</div>
+    <button class="btn" id="u" style="width:100%">فتح</button>
+    <p><a href="#" id="pw">استخدم كلمة سر التشفير</a></p></div></div>`;
+  const go = async () => { try { await bioVerify(); await enterApp(); } catch { toast('لم يتم التحقق'); } };
+  $('#u').onclick = go;
+  $('#pw').onclick = async e => { e.preventDefault(); await idbDel('key:' + USER.id); KEY = null; screenPass(); };
+}
+
+function offerBio() {
+  sheet('تفعيل Face ID', `<p>هل تريد فتح التطبيق بـ Face ID بدل كتابة كلمة السر في كل مرة؟</p>
+    <div class="row"><button class="btn" id="y">تفعيل</button><button class="btn ghost" id="n">لاحقًا</button></div>`, el => {
+    $('#n', el).onclick = closeSheet;
+    $('#y', el).onclick = async () => { try { await bioRegister(); toast('تم تفعيل Face ID'); closeSheet(); } catch { toast('لم يتم التفعيل'); } };
+  });
+}
+
+/* ================= الهيكل والتنقل ================= */
+const TABS = [
+  ['home', '🏠', 'الرئيسية'], ['opps', '💡', 'الفرص'], ['contacts', '👥', 'الأشخاص'],
+  ['skills', '🎯', 'المهارات'], ['advisor', '🧠', 'المستشار'], ['me', '👤', 'ملفي'],
+];
+const S = { tab: 'home', q: '', filter: 'open', skillFilter: 'all' };
+
+async function enterApp() {
+  root.innerHTML = `<div class="center-screen"><div class="loading"><span class="spin"></span> جارٍ فك التشفير…</div></div>`;
+  try { await loadAll(); } catch (e) { root.innerHTML = `<div class="center-screen"><div class="card auth"><p>تعذر تحميل البيانات: ${esc(e.message)}</p><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div></div>`; return; }
+  root.innerHTML = `<div id="app">
+    <nav class="side"><div class="brand">💡 فرصي</div>${TABS.map(t => `<button data-t="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join('')}</nav>
+    <main id="main"></main>
+    <nav class="bottom">${TABS.map(t => `<button data-t="${t[0]}"><span class="i">${t[1]}</span>${t[2]}</button>`).join('')}</nav></div>`;
+  $$('[data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.q = ''; render(); window.scrollTo(0, 0); });
+  if (DEMO) toast('وضع التجربة: البيانات محفوظة على هذا المتصفح فقط');
+  render();
+}
+function render() {
+  $$('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab));
+  const m = $('#main');
+  ({ home: vHome, opps: vOpps, contacts: vContacts, skills: vSkills, advisor: vAdvisor, me: vMe })[S.tab](m);
+}
+
+/* ================= الورقة المنبثقة ================= */
+function sheet(title, html, onMount) {
+  closeSheet();
+  const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'sheet';
+  bg.innerHTML = `<div class="sheet"><div class="hd"><b>${esc(title)}</b><button class="x" aria-label="إغلاق">✕</button></div><div class="bd">${html}</div></div>`;
+  bg.onclick = e => { if (e.target === bg) closeSheet(); };
+  $('.x', bg).onclick = closeSheet;
+  document.body.appendChild(bg); document.body.style.overflow = 'hidden';
+  onMount && onMount($('.bd', bg));
+}
+function closeSheet() { $('#sheet')?.remove(); document.body.style.overflow = ''; }
+
+/* ================= الرئيسية ================= */
+function vHome(m) {
+  const open = DB.opps.filter(o => OPEN_STATUS.includes(o.status));
+  const due = open.filter(o => o.follow && o.follow <= today()).sort((a, b) => a.follow.localeCompare(b.follow));
+  const value = open.reduce((s, o) => s + (Number(o.value) || 0), 0);
+  const top = [...open].filter(o => o.score).sort((a, b) => b.score - a.score).slice(0, 5);
+  const avgSkill = DB.skills.filter(s => s.status !== 'مقترحة').length ? (DB.skills.filter(s => s.status !== 'مقترحة').reduce((s, x) => s + (x.level || 0), 0) / DB.skills.filter(s => s.status !== 'مقترحة').length).toFixed(1) : '—';
+  const hr = new Date().getHours();
+  m.innerHTML = `
+    <h1>${hr < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc((DB.profile?.name || '').split(' ')[0])}</h1>
+    <div class="sub">${new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+    <div class="card quick" style="margin-bottom:14px">
+      <b>✍️ التقط فرصة بسرعة</b>
+      <div class="sub" style="margin:2px 0 8px">اكتب ما سمعته كما هو، حتى بالعامية.</div>
+      <textarea id="qt" placeholder="مثال: محمد صاحب معرض في أكتوبر بيقول عنده 5 عربيات محتاجة دوكو وعاوز ورشة أمينة بسعر كويس…"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" id="qa">حفظ وتحليل</button><button class="btn ghost" id="qs">حفظ فقط</button></div>
+    </div>
+    <div class="grid kpis">
+      <div class="card kpi"><div class="v">${open.length}</div><div class="l">فرص مفتوحة</div></div>
+      <div class="card kpi"><div class="v" style="font-size:20px">${value ? money(value) : '—'}</div><div class="l">قيمة متوقعة</div></div>
+      <div class="card kpi"><div class="v" style="color:${due.length ? 'var(--warn)' : 'inherit'}">${due.length}</div><div class="l">متابعات مستحقة</div></div>
+      <div class="card kpi"><div class="v">${DB.contacts.length}</div><div class="l">أشخاص</div></div>
+      <div class="card kpi"><div class="v">${avgSkill}</div><div class="l">متوسط مستوى المهارات /5</div></div>
+    </div>
+    <h2>⏰ متابعات مستحقة</h2>
+    <div class="list">${due.length ? due.map(oppItem).join('') : `<div class="card empty">لا توجد متابعات مستحقة اليوم 👌</div>`}</div>
+    <h2>⭐ أعلى الفرص تقييمًا</h2>
+    <div class="list">${top.length ? top.map(oppItem).join('') : `<div class="card empty">حلّل فرصك ليظهر تقييمها هنا.</div>`}</div>
+    <h2>🧠 آخر النصائح</h2>
+    <div class="list">${DB.insights.slice(0, 3).map(insItem).join('') || `<div class="card empty">لا توجد نصائح بعد. جرّب قسم المستشار.</div>`}</div>`;
+  bindItems(m);
+  const quick = async analyze => {
+    const t = $('#qt').value.trim(); if (!t) return toast('اكتب الفرصة أولًا');
+    const o = { title: t.split(/\s+/).slice(0, 7).join(' '), text: t, circle: 'civil', category: 'أخرى', status: 'جديدة', contacts: [] };
+    await save('opportunity', o); toast('تم الحفظ');
+    if (analyze) { S.tab = 'opps'; render(); openOpp(o, true); } else render();
+  };
+  $('#qa').onclick = () => quick(true); $('#qs').onclick = () => quick(false);
+}
+
+function oppItem(o) {
+  const st = o.status;
+  const cls = st === 'تمت بنجاح' ? 'good' : (st === 'لم تنجح' || st === 'مرفوضة') ? 'bad' : st === 'جارية' ? 'acc' : '';
+  const late = o.follow && o.follow <= today() && OPEN_STATUS.includes(st);
+  return `<div class="card item" data-opp="${o._id}"><div class="t">${esc(o.title)}</div><div class="m">
+    <span class="chip ${cls}">${esc(st)}</span>
+    ${o.circle === 'work' ? '<span class="chip work">عمل</span>' : ''}
+    ${o.score ? `<span class="score">${o.score}/10</span>` : ''}
+    ${o.value ? `<span>${money(o.value)}</span>` : ''}
+    ${(o.contacts || []).map(id => `<span class="chip">${esc(codeOf(id))}</span>`).join('')}
+    ${o.follow ? `<span class="${late ? 'chip warn' : ''}">⏰ ${fmtDate(o.follow)}</span>` : ''}
+    </div>${o.next ? `<div class="m">➡️ ${esc(o.next)}</div>` : ''}</div>`;
+}
+function insItem(i) {
+  const icon = { opportunity: '💡', match: '🔗', plan: '📈', ask: '💬', skills: '🎯', test: '📝' }[i.type] || '🧠';
+  return `<div class="card item" data-ins="${i._id}"><div class="t">${icon} ${esc(i.title)}</div><div class="m"><span>${fmtDate(i.created)}</span>${i.rating === 1 ? '<span class="chip good">مفيدة</span>' : i.rating === -1 ? '<span class="chip bad">غير مفيدة</span>' : ''}</div></div>`;
+}
+function bindItems(el) {
+  $$('[data-opp]', el).forEach(x => x.onclick = () => openOpp(DB.opps.find(o => o._id === x.dataset.opp)));
+  $$('[data-con]', el).forEach(x => x.onclick = () => openContact(DB.contacts.find(o => o._id === x.dataset.con)));
+  $$('[data-skill]', el).forEach(x => x.onclick = () => openSkill(DB.skills.find(o => o._id === x.dataset.skill)));
+  $$('[data-ins]', el).forEach(x => x.onclick = () => openInsight(DB.insights.find(o => o._id === x.dataset.ins)));
+}
+
+/* ================= الفرص ================= */
+function vOpps(m) {
+  const q = S.q.toLowerCase();
+  let list = DB.opps.filter(o => !q || [o.title, o.text, o.category, ...(o.contacts || []).map(codeOf)].join(' ').toLowerCase().includes(q));
+  if (S.filter === 'open') list = list.filter(o => OPEN_STATUS.includes(o.status));
+  if (S.filter === 'done') list = list.filter(o => !OPEN_STATUS.includes(o.status));
+  if (S.filter === 'work') list = list.filter(o => o.circle === 'work');
+  m.innerHTML = `<div class="top"><div><h1>الفرص</h1><div class="sub">${DB.opps.length} فرصة مسجلة</div></div><button class="btn" id="add">+ فرصة</button></div>
+    <input type="search" id="q" placeholder="بحث…" value="${esc(S.q)}" style="margin-bottom:10px">
+    <div class="seg" style="margin-bottom:12px">${[['open','المفتوحة'],['all','الكل'],['done','المغلقة'],['work','دائرة العمل']].map(f => `<button data-f="${f[0]}" class="${S.filter === f[0] ? 'on' : ''}">${f[1]}</button>`).join('')}</div>
+    <div class="list">${list.map(oppItem).join('') || `<div class="card empty">لا توجد فرص هنا.</div>`}</div>`;
+  $('#add').onclick = () => oppForm();
+  $('#q').oninput = e => { S.q = e.target.value; const p = e.target.selectionStart; vOpps(m); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
+  $$('[data-f]').forEach(b => b.onclick = () => { S.filter = b.dataset.f; vOpps(m); });
+  bindItems(m);
+}
+
+function contactPicker(selected = []) {
+  if (!DB.contacts.length) return `<div class="sub">لا يوجد أشخاص بعد. أضفهم من قسم الأشخاص.</div>`;
+  return `<div class="pill-select">${DB.contacts.map(c => `<label><input type="checkbox" name="contacts" value="${c._id}" ${selected.includes(c._id) ? 'checked' : ''}><span>${esc(c.code)}${c.name ? ' · ' + esc(c.name) : ''}</span></label>`).join('')}</div>`;
+}
+function opts(list, val) { return list.map(x => `<option ${x === val ? 'selected' : ''}>${esc(x)}</option>`).join(''); }
+
+function oppForm(o = null, presetContact = null) {
+  const isNew = !o; o = o || { status: 'جديدة', circle: 'civil', category: 'أخرى', contacts: presetContact ? [presetContact] : [] };
+  sheet(isNew ? 'فرصة جديدة' : 'تعديل الفرصة', `<form id="of">
+    <label class="f"><span>عنوان مختصر</span><input type="text" name="title" value="${esc(o.title)}" required placeholder="مثال: صيانة أسطول معرض أكتوبر"></label>
+    <label class="f"><span>ما الذي سمعته؟ (التفاصيل كما قيلت)</span><textarea name="text" rows="5">${esc(o.text)}</textarea></label>
+    <div class="two">
+      <label class="f"><span>الدائرة</span><select name="circle"><option value="civil" ${o.circle === 'civil' ? 'selected' : ''}>مدني (خاص)</option><option value="work" ${o.circle === 'work' ? 'selected' : ''}>عمل (رسمي)</option></select></label>
+      <label class="f"><span>المجال</span><select name="category">${opts(OPP_CATS, o.category)}</select></label>
+      <label class="f"><span>الحالة</span><select name="status">${opts(OPP_STATUS, o.status)}</select></label>
+      <label class="f"><span>القيمة المتوقعة لك (ج.م)</span><input type="number" name="value" value="${esc(o.value)}" inputmode="numeric"></label>
+      <label class="f"><span>موعد المتابعة</span><input type="date" name="follow" value="${esc(o.follow)}"></label>
+      <label class="f"><span>الخطوة التالية</span><input type="text" name="next" value="${esc(o.next)}"></label>
+    </div>
+    <label class="f"><span>الأشخاص المرتبطون</span>${contactPicker(o.contacts || [])}</label>
+    <div id="workNote" class="note ${o.circle === 'work' ? '' : 'hidden'}" style="margin-bottom:12px">دائرة العمل: سيقترح المستشار تطوير الأداء والسمعة فقط، دون أي كسب شخصي.</div>
+    <div class="row"><button class="btn" name="a" value="1">حفظ وتحليل</button><button class="btn ghost" name="a" value="0">حفظ</button>
+    ${isNew ? '' : '<button type="button" class="btn danger" id="del">حذف</button>'}</div></form>`, el => {
+    const f = $('#of', el);
+    f.circle.onchange = () => $('#workNote', el).classList.toggle('hidden', f.circle.value !== 'work');
+    let analyze = false; $$('button[name=a]', f).forEach(b => b.onclick = () => analyze = b.value === '1');
+    f.onsubmit = async e => {
+      e.preventDefault();
+      Object.assign(o, { title: f.title.value.trim(), text: f.text.value.trim(), circle: f.circle.value, category: f.category.value, status: f.status.value, value: f.value.value ? Number(f.value.value) : '', follow: f.follow.value, next: f.next.value.trim(), contacts: $$('input[name=contacts]:checked', f).map(x => x.value) });
+      await save('opportunity', o); closeSheet(); render(); toast('تم الحفظ');
+      openOpp(o, analyze);
+    };
+    $('#del', el) && ($('#del', el).onclick = async () => { if (!confirm('حذف هذه الفرصة نهائيًا؟')) return; await removeObj(o); closeSheet(); render(); toast('تم الحذف'); });
+  });
+}
+
+function openOpp(o, autoAnalyze = false) {
+  if (!o) return;
+  const ins = DB.insights.filter(i => i.type === 'opportunity' && i.ref === o._id);
+  const last = ins[0];
+  sheet(o.title, `
+    <div class="row" style="margin-bottom:10px"><span class="chip">${esc(o.status)}</span>${o.circle === 'work' ? '<span class="chip work">عمل</span>' : '<span class="chip acc">مدني</span>'}<span class="chip">${esc(o.category)}</span>${o.score ? `<span class="score">التقييم ${o.score}/10</span>` : ''}</div>
+    ${o.text ? `<div class="card" style="white-space:pre-wrap;margin-bottom:10px">${esc(o.text)}</div>` : ''}
+    <div class="m sub">${o.value ? `💰 ${money(o.value)} · ` : ''}${o.follow ? `⏰ ${fmtDate(o.follow)} · ` : ''}${(o.contacts || []).map(id => { const c = DB.contacts.find(x => x._id === id); return c ? `👤 ${esc(c.code)}${c.name ? ' ' + esc(c.name) : ''}` : ''; }).join(' · ')}</div>
+    ${o.next ? `<div class="info" style="margin-bottom:10px">➡️ ${esc(o.next)}</div>` : ''}
+    <div class="row"><button class="btn" id="an">${last ? 'إعادة التحليل' : '🧠 حلّل الفرصة'}</button><button class="btn ghost" id="ed">تعديل</button><button class="btn ghost" id="mt">🔗 روابط لهذه الفرصة</button></div>
+    <div id="res" style="margin-top:12px">${last ? insightBlock(last) : ''}</div>`, el => {
+    $('#ed', el).onclick = () => oppForm(o);
+    const run = async () => {
+      const res = $('#res', el); const b = $('#an', el); b.disabled = true;
+      res.innerHTML = `<div class="loading"><span class="spin"></span> المستشار يحلل الفرصة… (قد يستغرق 20–40 ثانية)</div>`;
+      try {
+        const { text } = await ai('opportunity', { focus: { id: o._id.slice(0, 8), title: o.title, details: o.text, circle: CIRCLES[o.circle], contacts: (o.contacts || []).map(codeOf) } });
+        const p = parseScore(text);
+        const i = { type: 'opportunity', ref: o._id, title: 'تحليل: ' + o.title, text: p.clean, rating: 0 };
+        await save('insight', i);
+        if (p.score) o.score = p.score;
+        if (p.next && !o.next) o.next = p.next;
+        if (o.status === 'جديدة') o.status = 'قيد الدراسة';
+        await save('opportunity', o);
+        res.innerHTML = insightBlock(i); bindFeedback(res, i);
+        b.textContent = 'إعادة التحليل'; render();
+      } catch (e) { res.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
+      b.disabled = false;
+    };
+    $('#an', el).onclick = run;
+    $('#mt', el).onclick = () => runAdvisor('match', 'روابط: ' + o.title, { focus: { opportunity: o.title, details: o.text } });
+    if (last) bindFeedback($('#res', el), last);
+    if (autoAnalyze) run();
+  });
+}
+
+/* ================= النصائح والتقييم ================= */
+function insightBlock(i) {
+  return `<div class="card"><div class="md">${md(i.text)}</div>
+  <div class="fb" data-fb="${i._id}">هل كانت مفيدة؟
+    <button class="btn sm ${i.rating === 1 ? '' : 'ghost'}" data-r="1">👍 مفيدة</button>
+    <button class="btn sm ${i.rating === -1 ? 'danger' : 'ghost'}" data-r="-1">👎 غير مفيدة</button></div>
+  <input type="text" class="fbnote" placeholder="ملاحظة للمستشار (اختياري): مثلًا الأسعار مبالغ فيها" value="${esc(i.note)}" style="margin-top:8px;font-size:14px"></div>`;
+}
+function bindFeedback(el, i) {
+  $$('[data-r]', el).forEach(b => b.onclick = async () => {
+    i.rating = Number(b.dataset.r); await save('insight', i);
+    $$('[data-r]', el).forEach(x => { x.className = 'btn sm ' + (Number(x.dataset.r) === i.rating ? (i.rating === 1 ? '' : 'danger') : 'ghost'); });
+    toast('شكرًا، سيتعلم المستشار من تقييمك');
+  });
+  const n = $('.fbnote', el); if (n) n.onchange = async () => { i.note = n.value.trim(); await save('insight', i); toast('تم حفظ الملاحظة'); };
+}
+function openInsight(i) {
+  if (!i) return;
+  sheet(i.title, insightBlock(i) + `<div class="row" style="margin-top:12px"><button class="btn danger sm" id="dl">حذف</button></div>`, el => {
+    bindFeedback(el, i);
+    $('#dl', el).onclick = async () => { if (!confirm('حذف هذه النصيحة؟')) return; await removeObj(i); closeSheet(); render(); };
+  });
+}
+
+/* ================= الأشخاص ================= */
+function nextCode() { const n = DB.contacts.map(c => parseInt((c.code || '').replace(/\D/g, '')) || 0); return 'C-' + String((n.length ? Math.max(...n) : 0) + 1).padStart(3, '0'); }
+function vContacts(m) {
+  const q = S.q.toLowerCase();
+  const list = DB.contacts.filter(c => !q || [c.code, c.name, c.field, c.has, c.needs, c.notes].join(' ').toLowerCase().includes(q));
+  m.innerHTML = `<div class="top"><div><h1>الأشخاص</h1><div class="sub">${DB.contacts.length} شخص · يُرسل للمستشار الكود فقط، لا الاسم ولا الرقم</div></div><button class="btn" id="add">+ شخص</button></div>
+    <input type="search" id="q" placeholder="بحث بالكود أو الاسم أو المجال…" value="${esc(S.q)}" style="margin-bottom:12px">
+    <div class="list">${list.map(c => {
+      const n = DB.opps.filter(o => (o.contacts || []).includes(c._id)).length;
+      return `<div class="card item" data-con="${c._id}"><div class="t">${esc(c.code)}${c.name ? ' · ' + esc(c.name) : ''}</div><div class="m">
+        ${c.circle === 'work' ? '<span class="chip work">عمل</span>' : c.circle === 'both' ? '<span class="chip warn">الاثنين</span>' : '<span class="chip acc">مدني</span>'}
+        ${c.field ? `<span>${esc(c.field)}</span>` : ''}<span>${'★'.repeat(c.trust || 0)}</span>${n ? `<span class="chip">${n} فرصة</span>` : ''}</div>
+        ${c.has ? `<div class="m">✅ عنده: ${esc(c.has.slice(0, 90))}</div>` : ''}${c.needs ? `<div class="m">🔎 يحتاج: ${esc(c.needs.slice(0, 90))}</div>` : ''}</div>`;
+    }).join('') || `<div class="card empty">أضف الأشخاص الذين تتعامل معهم. يكفي كود ومجال وماذا عنده وماذا يحتاج.</div>`}</div>`;
+  $('#add').onclick = () => contactForm();
+  $('#q').oninput = e => { S.q = e.target.value; const p = e.target.selectionStart; vContacts(m); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
+  bindItems(m);
+}
+function contactForm(c = null) {
+  const isNew = !c; c = c || { code: nextCode(), circle: 'civil', trust: 3 };
+  sheet(isNew ? 'شخص جديد' : 'تعديل ' + c.code, `<form id="cf">
+    <div class="two">
+      <label class="f"><span>الكود</span><input type="text" name="code" value="${esc(c.code)}" required></label>
+      <label class="f"><span>الاسم (اختياري)</span><input type="text" name="name" value="${esc(c.name)}"></label>
+      <label class="f"><span>رقم الهاتف (اختياري)</span><input type="tel" name="phone" value="${esc(c.phone)}" dir="ltr"></label>
+      <label class="f"><span>الدائرة</span><select name="circle">${Object.entries(CIRCLES).map(([k, v]) => `<option value="${k}" ${c.circle === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    </div>
+    <label class="f"><span>المجال أو الوظيفة</span><input type="text" name="field" value="${esc(c.field)}" placeholder="مثال: صاحب معرض سيارات في أكتوبر"></label>
+    <label class="f"><span>ماذا عنده؟ (موارد، علاقات، قدرات، رأس مال)</span><textarea name="has" rows="3">${esc(c.has)}</textarea></label>
+    <label class="f"><span>ماذا يحتاج؟</span><textarea name="needs" rows="3">${esc(c.needs)}</textarea></label>
+    <label class="f"><span>درجة الثقة</span><div class="stars" id="tr">${[1,2,3,4,5].map(i => `<button type="button" data-v="${i}" class="${i <= c.trust ? 'on' : ''}">${i}</button>`).join('')}</div></label>
+    <label class="f"><span>ملاحظات</span><textarea name="notes" rows="3">${esc(c.notes)}</textarea></label>
+    <div class="row"><button class="btn">حفظ</button>${isNew ? '' : '<button type="button" class="btn danger" id="del">حذف</button>'}</div></form>`, el => {
+    let trust = c.trust || 3;
+    $$('#tr button', el).forEach(b => b.onclick = () => { trust = Number(b.dataset.v); $$('#tr button', el).forEach(x => x.classList.toggle('on', Number(x.dataset.v) <= trust)); });
+    $('#cf', el).onsubmit = async e => {
+      e.preventDefault(); const f = e.target;
+      Object.assign(c, { code: f.code.value.trim(), name: f.name.value.trim(), phone: f.phone.value.trim(), circle: f.circle.value, field: f.field.value.trim(), has: f.has.value.trim(), needs: f.needs.value.trim(), trust, notes: f.notes.value.trim() });
+      await save('contact', c); DB.contacts.sort((a, b) => (a.code || '').localeCompare(b.code || '')); closeSheet(); render(); toast('تم الحفظ');
+    };
+    $('#del', el) && ($('#del', el).onclick = async () => { if (!confirm('حذف هذا الشخص؟')) return; await removeObj(c); closeSheet(); render(); });
+  });
+}
+function openContact(c) {
+  if (!c) return;
+  const ops = DB.opps.filter(o => (o.contacts || []).includes(c._id));
+  sheet(c.code + (c.name ? ' · ' + c.name : ''), `
+    <div class="row" style="margin-bottom:10px">${c.circle === 'work' ? '<span class="chip work">عمل</span>' : c.circle === 'both' ? '<span class="chip warn">الاثنين</span>' : '<span class="chip acc">مدني</span>'}<span>${'★'.repeat(c.trust || 0)}</span>
+    ${c.phone ? `<a class="btn sm soft" href="tel:${esc(c.phone)}">📞 اتصال</a><a class="btn sm soft" href="https://wa.me/${esc(c.phone.replace(/\D/g, '').replace(/^0/, '20'))}" target="_blank">واتساب</a>` : ''}</div>
+    ${c.field ? `<p><b>المجال:</b> ${esc(c.field)}</p>` : ''}
+    ${c.has ? `<p><b>عنده:</b> ${esc(c.has)}</p>` : ''}${c.needs ? `<p><b>يحتاج:</b> ${esc(c.needs)}</p>` : ''}${c.notes ? `<p><b>ملاحظات:</b> ${esc(c.notes)}</p>` : ''}
+    ${c.circle !== 'civil' ? `<div class="note" style="margin-bottom:10px">هذا الشخص في دائرة العمل: لا يُقترح معه أي كسب شخصي.</div>` : ''}
+    <div class="row"><button class="btn" id="mt">🔗 ابحث عن روابط لهذا الشخص</button><button class="btn ghost" id="ed">تعديل</button><button class="btn ghost" id="ao">+ فرصة منه</button></div>
+    <h2>الفرص المرتبطة (${ops.length})</h2><div class="list">${ops.map(oppItem).join('') || '<div class="empty">لا توجد</div>'}</div>`, el => {
+    $('#ed', el).onclick = () => contactForm(c);
+    $('#ao', el).onclick = () => oppForm(null, c._id);
+    $('#mt', el).onclick = () => runAdvisor('match', 'روابط: ' + c.code, { focus: { contact: c.code } });
+    bindItems(el);
+  });
+}
+
+/* ================= المهارات ================= */
+function vSkills(m) {
+  let list = DB.skills;
+  if (S.skillFilter !== 'all') list = list.filter(s => s.status === S.skillFilter);
+  m.innerHTML = `<div class="top"><div><h1>المهارات</h1><div class="sub">سجّل مهاراتك ومستواك، واختبر نفسك ليصبح التحليل أدق</div></div>
+    <div class="row"><button class="btn soft" id="sg">✨ اقترح عليّ</button><button class="btn" id="add">+ مهارة</button></div></div>
+    <div class="seg" style="margin-bottom:12px">${[['all','الكل'],...SKILL_STATUS.map(s => [s, s])].map(f => `<button data-f="${f[0]}" class="${S.skillFilter === f[0] ? 'on' : ''}">${f[1]}</button>`).join('')}</div>
+    <div class="list">${list.map(s => `<div class="card item" data-skill="${s._id}"><div class="t">${esc(s.name)}</div><div class="m">
+      ${lvlBar(s.level || 0)} <span>${LEVELS[s.level || 0] || 'غير محدد'}</span>
+      ${s.target ? `<span>الهدف: ${LEVELS[s.target]}</span>` : ''}
+      <span class="chip ${s.status === 'مقترحة' ? 'warn' : s.status === 'أتعلمها' ? 'acc' : 'good'}">${esc(s.status)}</span>
+      <span class="chip">${s.tests?.length ? '📝 مختبرة' : 'تقدير ذاتي'}</span></div>
+      ${s.course ? `<div class="m">📚 ${esc(s.course)}</div>` : ''}</div>`).join('') || `<div class="card empty">أضف مهاراتك الحالية، أو اضغط "اقترح عليّ" ليقترح المستشار مهارات تزيد دخلك.</div>`}</div>`;
+  $('#add').onclick = () => skillForm();
+  $('#sg').onclick = suggestSkills;
+  $$('[data-f]').forEach(b => b.onclick = () => { S.skillFilter = b.dataset.f; vSkills(m); });
+  bindItems(m);
+}
+function skillForm(s = null) {
+  const isNew = !s; s = s || { level: 2, target: 4, status: 'أتقنها', category: 'فنية' };
+  sheet(isNew ? 'مهارة جديدة' : 'تعديل المهارة', `<form id="sf">
+    <label class="f"><span>اسم المهارة</span><input type="text" name="name" value="${esc(s.name)}" required placeholder="مثال: تشخيص أعطال كهرباء السيارات"></label>
+    <div class="two">
+      <label class="f"><span>التصنيف</span><select name="category">${opts(SKILL_CATS, s.category)}</select></label>
+      <label class="f"><span>الحالة</span><select name="status">${opts(SKILL_STATUS, s.status)}</select></label>
+      <label class="f"><span>مستواك الحالي</span><select name="level">${[1,2,3,4,5].map(i => `<option value="${i}" ${s.level == i ? 'selected' : ''}>${i} – ${LEVELS[i]}</option>`).join('')}</select></label>
+      <label class="f"><span>المستوى المستهدف</span><select name="target">${[1,2,3,4,5].map(i => `<option value="${i}" ${s.target == i ? 'selected' : ''}>${i} – ${LEVELS[i]}</option>`).join('')}</select></label>
+    </div>
+    <label class="f"><span>كورس أو مصدر التعلم</span><input type="text" name="course" value="${esc(s.course)}"></label>
+    <label class="f"><span>ملاحظات</span><textarea name="notes" rows="3">${esc(s.notes)}</textarea></label>
+    <div class="row"><button class="btn">حفظ</button>${isNew ? '' : '<button type="button" class="btn danger" id="del">حذف</button>'}</div></form>`, el => {
+    $('#sf', el).onsubmit = async e => {
+      e.preventDefault(); const f = e.target;
+      Object.assign(s, { name: f.name.value.trim(), category: f.category.value, status: f.status.value, level: Number(f.level.value), target: Number(f.target.value), course: f.course.value.trim(), notes: f.notes.value.trim() });
+      await save('skill', s); closeSheet(); render(); toast('تم الحفظ');
+    };
+    $('#del', el) && ($('#del', el).onclick = async () => { if (!confirm('حذف المهارة؟')) return; await removeObj(s); closeSheet(); render(); });
+  });
+}
+function openSkill(s) {
+  if (!s) return;
+  sheet(s.name, `
+    <div class="row" style="margin-bottom:8px">${lvlBar(s.level || 0)} <b>${LEVELS[s.level || 0]}</b> <span class="sub" style="margin:0">(${s.level || 0}/5)</span> ${s.target ? `<span class="chip">الهدف ${LEVELS[s.target]}</span>` : ''}<span class="chip">${esc(s.status)}</span></div>
+    ${s.why ? `<p><b>لماذا:</b> ${esc(s.why)}</p>` : ''}${s.income_link ? `<p><b>علاقتها بالدخل:</b> ${esc(s.income_link)}</p>` : ''}
+    ${s.course ? `<p><b>المصدر:</b> ${esc(s.course)} ${s.duration ? '· ' + esc(s.duration) : ''}</p>` : ''}
+    ${s.how_to_test ? `<p><b>اختبار عملي مقترح:</b> ${esc(s.how_to_test)}</p>` : ''}
+    ${s.notes ? `<p><b>ملاحظات:</b> ${esc(s.notes)}</p>` : ''}
+    <div class="row"><button class="btn" id="tst">📝 اختبرني الآن</button><button class="btn ghost" id="ed">تعديل / تسجيل مستواي</button></div>
+    <h2>سجل الاختبارات</h2>
+    <div class="list">${(s.tests || []).slice().reverse().map(t => `<div class="card"><div class="t">${fmtDate(t.date)} · المستوى ${t.level}/5 · الأسئلة ${t.mcq}/${t.total}</div><div class="sub" style="margin:4px 0 0">${esc(t.summary || '')}</div></div>`).join('') || '<div class="empty">لم تُختبر بعد</div>'}</div>`, el => {
+    $('#ed', el).onclick = () => skillForm(s);
+    $('#tst', el).onclick = () => runTest(s);
+  });
+}
+async function runTest(s) {
+  sheet('اختبار: ' + s.name, `<div class="loading"><span class="spin"></span> يجهّز المستشار اختبارًا مناسبًا لمستواك… (20–40 ثانية)</div>`);
+  let t;
+  try { t = (await ai('test_gen', { focus: { name: s.name, category: s.category, claimed_level: s.level } })).data; }
+  catch (e) { $('#sheet .bd').innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+  if (!t?.questions?.length) { $('#sheet .bd').innerHTML = `<div class="note">لم يصل اختبار صالح. حاول مرة أخرى.</div>`; return; }
+  const bd = $('#sheet .bd');
+  bd.innerHTML = `<div class="info" style="margin-bottom:12px">أجب بصدق ودون بحث، فالهدف معرفة مستواك الحقيقي.</div><form id="tf">
+    ${t.questions.map((q, i) => `<div class="q"><div class="qt">${i + 1}. ${esc(q.q)}</div>${q.options.map((op, j) => `<label><input type="radio" name="q${i}" value="${j}" required><span>${esc(op)}</span></label>`).join('')}<div class="ex sub hidden" style="margin:6px 0 0"></div></div>`).join('')}
+    <div class="q"><div class="qt">🛠️ مهمة عملية</div><p>${esc(t.practical)}</p><textarea name="prac" rows="6" required placeholder="اكتب إجابتك هنا…"></textarea></div>
+    <button class="btn" style="width:100%">تسليم الاختبار</button></form><div id="gr"></div>`;
+  $('#tf', bd).onsubmit = async e => {
+    e.preventDefault(); const f = e.target; const btn = $('button', f); btn.disabled = true;
+    let ok = 0; const wrong = [];
+    t.questions.forEach((q, i) => {
+      const v = Number(f['q' + i].value); const box = $$('.q', f)[i];
+      $$('label', box).forEach((l, j) => { if (j === q.answer) l.classList.add('right'); else if (j === v) l.classList.add('wrong'); });
+      const ex = $('.ex', box); ex.textContent = q.explain || ''; ex.classList.remove('hidden');
+      if (v === q.answer) ok++; else wrong.push({ q: q.q, level: q.level, chosen: q.options[v], correct: q.options[q.answer] });
+    });
+    $$('input', f).forEach(x => x.disabled = true); $('textarea', f).readOnly = true;
+    const gr = $('#gr', bd);
+    gr.innerHTML = `<div class="loading"><span class="spin"></span> أجبت صح على ${ok} من ${t.questions.length}. جارٍ تقييم المهمة العملية…</div>`;
+    gr.scrollIntoView({ behavior: 'smooth' });
+    try {
+      const g = (await ai('test_grade', { focus: { name: s.name, claimed_level: s.level }, mcq_score: ok, mcq_total: t.questions.length, wrong_answers: wrong, practical_task: t.practical, rubric: t.rubric, practical_answer: f.prac.value })).data;
+      const lv = Math.max(1, Math.min(5, Math.round(g.level || 1)));
+      s.tests = s.tests || []; s.tests.push({ date: today(), level: lv, mcq: ok, total: t.questions.length, summary: g.summary });
+      s.level = lv; if (s.status === 'مقترحة') s.status = 'أتعلمها';
+      await save('skill', s);
+      const txt = `## النتيجة: ${LEVELS[lv]} (${lv}/5)\nالأسئلة: ${ok}/${t.questions.length}\n\n${g.summary}\n\n## نقاط القوة\n${(g.strengths || []).map(x => '- ' + x).join('\n')}\n\n## الفجوات\n${(g.gaps || []).map(x => '- ' + x).join('\n')}\n\n## الخطوات التالية\n${(g.next_steps || []).map((x, i) => `${i + 1}. ${x}`).join('\n')}\n\n## فرص دخل تناسب مستواك\n${(g.opportunities || []).map(x => '- ' + x).join('\n')}`;
+      const i = { type: 'test', ref: s._id, title: `اختبار ${s.name}: ${LEVELS[lv]}`, text: txt, rating: 0 };
+      await save('insight', i);
+      gr.innerHTML = insightBlock(i); bindFeedback(gr, i); render();
+    } catch (err) { gr.innerHTML = `<div class="note">${esc(err.message)}</div>`; }
+  };
+}
+async function suggestSkills() {
+  sheet('مهارات وكورسات مقترحة', `<div class="loading"><span class="spin"></span> يدرس المستشار ملفك وفرصك… (20–40 ثانية)</div>`);
+  let d;
+  try { d = (await ai('skills_suggest')).data; } catch (e) { $('#sheet .bd').innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+  const bd = $('#sheet .bd'); if (!bd || !d) return;
+  const i = { type: 'skills', title: 'اقتراح مهارات وكورسات', text: `${d.summary}\n\n${(d.items || []).map(x => `### ${x.name} (${x.priority})\n- لماذا: ${x.why}\n- الدخل: ${x.income_link}\n- المصدر: ${x.course} · ${x.duration}\n- اختبر نفسك: ${x.how_to_test}`).join('\n\n')}`, rating: 0 };
+  await save('insight', i);
+  bd.innerHTML = `<div class="info" style="margin-bottom:12px">${esc(d.summary)}</div><div class="list">${(d.items || []).map((x, k) => `<div class="card">
+    <div class="t">${esc(x.name)} <span class="chip ${x.priority === 'عالية' ? 'warn' : ''}">${esc(x.priority)}</span> <span class="chip">${esc(x.category)}</span></div>
+    <p style="margin:6px 0"><b>لماذا:</b> ${esc(x.why)}</p><p style="margin:6px 0"><b>💰 الدخل:</b> ${esc(x.income_link)}</p>
+    <p style="margin:6px 0"><b>📚 المصدر:</b> ${esc(x.course)} · ${esc(x.duration)}</p><p style="margin:6px 0"><b>📝 اختبر نفسك:</b> ${esc(x.how_to_test)}</p>
+    <button class="btn sm soft" data-add="${k}">+ أضف لمهاراتي</button></div>`).join('')}</div>
+    <div id="fbw" style="margin-top:12px"></div>`;
+  $('#fbw', bd).innerHTML = `<div class="fb">هل كانت الاقتراحات مفيدة؟ <button class="btn sm ghost" data-r="1">👍</button><button class="btn sm ghost" data-r="-1">👎</button></div>`;
+  bindFeedback($('#fbw', bd), i);
+  $$('[data-add]', bd).forEach(b => b.onclick = async () => {
+    const x = d.items[Number(b.dataset.add)];
+    const exist = DB.skills.find(s => s.name === x.name);
+    if (exist) return toast('موجودة بالفعل');
+    await save('skill', { name: x.name, category: SKILL_CATS.includes(x.category) ? x.category : 'أخرى', status: 'مقترحة', level: 1, target: 3, course: x.course, duration: x.duration, why: x.why, income_link: x.income_link, how_to_test: x.how_to_test });
+    b.textContent = '✓ أُضيفت'; b.disabled = true; render();
+  });
+}
+
+/* ================= المستشار ================= */
+function vAdvisor(m) {
+  m.innerHTML = `<h1>المستشار</h1><div class="sub">يحلل كل بياناتك معًا ويتعلم من تقييمك لنصائحه</div>
+    <div class="tools">
+      <button class="card tool" data-run="plan"><div class="e">📈</div><b>خطة زيادة الدخل</b><small>خطة 90 يومًا من مواردك الفعلية</small></button>
+      <button class="card tool" data-run="match"><div class="e">🔗</div><b>اربط الأشخاص ببعض</b><small>من يحتاج من؟ وأين عمولتك؟</small></button>
+      <button class="card tool" data-run="skills"><div class="e">🎯</div><b>اقترح مهارات وكورسات</b><small>ماذا أذاكر لأزيد دخلي؟</small></button>
+    </div>
+    <h2>💬 اسأل المستشار</h2>
+    <div class="card"><textarea id="ask" placeholder="مثال: عندي 200 ألف جنيه، أشتغل بيهم في تجارة العربيات ولا أطور مركز الصيانة؟"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" id="go">اسأل</button></div></div>
+    <h2>📚 سجل النصائح (${DB.insights.length})</h2>
+    <div class="sub">قيّم كل نصيحة بـ 👍 أو 👎 حتى تتحسن الاقتراحات القادمة.</div>
+    <div class="list">${DB.insights.map(insItem).join('') || `<div class="card empty">لا يوجد بعد</div>`}</div>`;
+  $$('[data-run]', m).forEach(b => b.onclick = () => {
+    const k = b.dataset.run;
+    if (k === 'skills') return suggestSkills();
+    runAdvisor(k, k === 'plan' ? 'خطة زيادة الدخل (90 يومًا)' : 'روابط بين الأشخاص');
+  });
+  $('#go', m).onclick = () => { const q = $('#ask', m).value.trim(); if (!q) return toast('اكتب سؤالك'); runAdvisor('ask', 'سؤال: ' + q.slice(0, 60), { question: q }); };
+  bindItems(m);
+}
+async function runAdvisor(mode, title, extra = {}) {
+  if (mode === 'match' && DB.contacts.length < 2 && !extra.focus) return toast('أضف شخصين على الأقل أولًا');
+  sheet(title, `<div class="loading"><span class="spin"></span> المستشار يفكر… (20–60 ثانية)</div>`);
+  try {
+    const { text } = await ai(mode, extra);
+    const i = { type: mode, title, text: parseScore(text).clean, rating: 0 };
+    await save('insight', i);
+    const bd = $('#sheet .bd'); if (bd) { bd.innerHTML = insightBlock(i); bindFeedback(bd, i); }
+    render();
+  } catch (e) { const bd = $('#sheet .bd'); if (bd) bd.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
+}
+
+/* ================= ملفي والإعدادات ================= */
+function vMe(m) {
+  const p = DB.profile || {};
+  const F = (k, l, t = 'text', ph = '') => t === 'area'
+    ? `<label class="f"><span>${l}</span><textarea name="${k}" rows="3" placeholder="${ph}">${esc(p[k])}</textarea></label>`
+    : `<label class="f"><span>${l}</span><input type="text" name="${k}" value="${esc(p[k])}" placeholder="${ph}"></label>`;
+  m.innerHTML = `<h1>ملفي</h1><div class="sub">كلما كان ملفك أدق، كانت النصائح أدق</div>
+    <form class="card" id="pf">
+      ${F('name', 'الاسم')}
+      ${F('roles', 'العمل الحالي', 'area')}
+      ${F('businesses', 'أعمالي الخاصة', 'area')}
+      ${F('experience', 'خبراتي', 'area')}
+      ${F('studies', 'دراستي وشهاداتي', 'area')}
+      ${F('assets', 'ما أملكه من أصول (ورشة، مكان، معدات، سيارات…)', 'area')}
+      <div class="two">${F('time_per_week', 'الوقت المتاح أسبوعيًا', 'text', 'مثال: 10 ساعات')}${F('capital', 'رأس المال المتاح للاستثمار', 'text', 'مثال: 100–200 ألف ج.م')}</div>
+      <div class="two">${F('income_goal', 'هدف الدخل الإضافي شهريًا', 'text', 'مثال: 30 ألف ج.م')}${F('languages', 'اللغات')}</div>
+      ${F('interests', 'مجالات تهمني', 'area')}
+      ${F('constraints', 'قيود وحدود لا أتجاوزها', 'area')}
+      <button class="btn">حفظ الملف</button>
+    </form>
+    <h2>⚙️ الإعدادات</h2>
+    <div class="card list">
+      <div class="row" id="bioRow"></div>
+      <div class="row"><button class="btn ghost" id="ex">⬇️ نسخة احتياطية (JSON)</button><label class="btn ghost">⬆️ استيراد نسخة<input type="file" id="im" accept=".json" hidden></label></div>
+      <div class="row"><button class="btn ghost" id="lk">🔒 قفل الآن</button>${DEMO ? '<button class="btn danger" id="clr">مسح بيانات التجربة</button>' : '<button class="btn danger" id="lo">تسجيل خروج</button>'}</div>
+      <div class="sub">البيانات مشفّرة بـ AES-256 على جهازك قبل رفعها. ما يُرسل للمستشار: ملفك، المهارات، الفرص، وأكواد الأشخاص فقط، بدون أسماء أو أرقام.</div>
+    </div>`;
+  $('#pf', m).onsubmit = async e => {
+    e.preventDefault(); const f = e.target;
+    ['name','roles','businesses','experience','studies','assets','time_per_week','capital','income_goal','languages','interests','constraints'].forEach(k => DB.profile[k] = f[k].value.trim());
+    await save('profile', DB.profile); toast('تم حفظ الملف');
+  };
+  (async () => {
+    const row = $('#bioRow', m); if (!row) return;
+    if (!(await bioAvailable())) { row.innerHTML = `<span class="sub" style="margin:0">Face ID غير متاح على هذا المتصفح</span>`; return; }
+    const on = !!localStorage.getItem(bioKey());
+    row.innerHTML = `<span>Face ID / Touch ID: <b>${on ? 'مفعّل' : 'غير مفعّل'}</b></span><button class="btn sm ${on ? 'danger' : ''}" id="bio">${on ? 'إيقاف' : 'تفعيل'}</button>`;
+    $('#bio', row).onclick = async () => {
+      if (on) localStorage.removeItem(bioKey());
+      else { try { await bioRegister(); toast('تم التفعيل'); } catch { toast('لم يتم التفعيل'); } }
+      vMe(m);
+    };
+  })();
+  $('#ex', m).onclick = () => {
+    if (!confirm('ملف النسخة الاحتياطية غير مشفّر. احفظه في مكان آمن. متابعة؟')) return;
+    const strip = a => a.map(({ _id, _kind, ...x }) => ({ id: _id, ...x }));
+    const data = { app: 'forasy', v: 1, exported: new Date().toISOString(), profile: strip([DB.profile])[0], contacts: strip(DB.contacts), opportunities: strip(DB.opps), skills: strip(DB.skills), insights: strip(DB.insights) };
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    a.download = `forasy-backup-${today()}.json`; a.click();
+  };
+  $('#im', m).onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const d = JSON.parse(await file.text()); if (d.app !== 'forasy') throw 0;
+      if (!confirm('سيتم إضافة محتوى النسخة إلى بياناتك الحالية. متابعة؟')) return;
+      const idMap = {};
+      const put = async (kind, x) => { const { id, ...n } = x; await save(kind, n); if (id) idMap[id] = n._id; return n; };
+      for (const c of d.contacts || []) await put('contact', c);
+      for (const s of d.skills || []) await put('skill', s);
+      for (const o of d.opportunities || []) await put('opportunity', { ...o, contacts: (o.contacts || []).map(id => idMap[id] || id) });
+      for (const i of d.insights || []) await put('insight', { ...i, ref: idMap[i.ref] || i.ref });
+      if (d.profile) { const { id, ...pr } = d.profile; Object.assign(DB.profile, pr); await save('profile', DB.profile); }
+      await loadAll(); render(); toast('تم الاستيراد');
+    } catch { toast('ملف غير صالح'); }
+  };
+  $('#lk', m).onclick = () => { if (localStorage.getItem(bioKey())) screenLock(); else { idbDel('key:' + USER.id); KEY = null; screenPass(); } };
+  $('#lo', m) && ($('#lo', m).onclick = async () => { if (!confirm('تسجيل الخروج ومسح المفتاح من هذا الجهاز؟')) return; await idbDel('key:' + USER.id); await sb.auth.signOut(); location.reload(); });
+  $('#clr', m) && ($('#clr', m).onclick = async () => { if (!confirm('مسح كل بيانات التجربة؟')) return; localStorage.removeItem('demo_rows'); await idbDel('key:demo'); location.reload(); });
+}
+
+/* ================= تشغيل ================= */
+document.addEventListener('visibilitychange', () => {
+  // قفل تلقائي بعد 5 دقائق في الخلفية إذا كان Face ID مفعلًا
+  if (document.hidden) window._hiddenAt = Date.now();
+  else if (window._hiddenAt && Date.now() - window._hiddenAt > 5 * 60 * 1000 && KEY && localStorage.getItem(bioKey())) screenLock();
+});
+if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
+boot().catch(e => { root.innerHTML = `<div class="center-screen"><div class="card auth"><p>حدث خطأ: ${esc(e.message)}</p><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div></div>`; });
+</script>
+</body>
+</html>
