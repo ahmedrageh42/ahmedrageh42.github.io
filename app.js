@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '2.2.0';
+const VERSION = '2.3.0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -1438,6 +1438,22 @@ async function custodySheet(c) {
 }
 
 /* ---------- service worker ---------- */
+// self-heal: if the phone is running an older saved copy, clear it and reload the newest version once
+async function checkVersion() {
+  if (!navigator.onLine) return;
+  try {
+    const v = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).version;
+    if (!v || v === VERSION) { sessionStorage.removeItem('vfix'); return; }
+    if (sessionStorage.getItem('vfix') === v) return;
+    sessionStorage.setItem('vfix', v);
+    const regs = await navigator.serviceWorker?.getRegistrations?.() || [];
+    await Promise.all(regs.filter(r => r.scope === new URL('./', location.href).href).map(r => r.update().catch(() => {})));
+    const ks = await caches.keys(); await Promise.all(ks.filter(k => k.startsWith('fleet-')).map(k => caches.delete(k)));
+    location.reload();
+  } catch {}
+}
+checkVersion();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 if ('serviceWorker' in navigator) {
   const hadCtrl = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(() => {});
