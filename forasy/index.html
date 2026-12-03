@@ -7,126 +7,215 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="فرصي">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#F4F7FC">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <title>فرصي</title>
 <style>
 :root{
-  --bg:#f4f6f8; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
-  --acc:#0f766e; --acc2:#14b8a6; --accbg:#ccfbf1; --warn:#b45309; --warnbg:#fef3c7;
-  --bad:#b91c1c; --badbg:#fee2e2; --good:#15803d; --goodbg:#dcfce7; --work:#1d4ed8; --workbg:#dbeafe;
-  --r:14px; --shadow:0 1px 2px rgba(15,23,42,.06),0 4px 14px rgba(15,23,42,.05);
+  --bg:#F4F7FC; --card:#fff; --ink:#1B2559; --ink2:#2B3674; --muted:#8F9BBA; --line:#EEF2F8;
+  --acc:#2F6BFF; --acc-d:#1F55E0; --accbg:#EAF1FF;
+  --yel:#F5B83D; --yelbg:#FFF5E1; --teal:#13B5A5; --tealbg:#E4F7F5; --org:#F7853B; --orgbg:#FFEFE4;
+  --pur:#7B61FF; --purbg:#F0EDFF; --grn:#22C55E; --grnbg:#E6F8EC; --red:#EF4444; --redbg:#FDECEC;
+  --r:20px; --sh:0 12px 32px rgba(47,107,255,.07); --sh2:0 14px 30px rgba(47,107,255,.28);
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#0b1220; --card:#111a2e; --ink:#e5e7eb; --muted:#94a3b8; --line:#1f2a44;
-  --acc:#2dd4bf; --acc2:#14b8a6; --accbg:#0f3b38; --warn:#fbbf24; --warnbg:#3b2f0e;
-  --bad:#f87171; --badbg:#3b1414; --good:#4ade80; --goodbg:#0f2e1b; --work:#93c5fd; --workbg:#172554;
-  --shadow:none;}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Arabic","Segoe UI","Noto Sans Arabic",Tahoma,sans-serif;font-size:16px;line-height:1.6}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Arabic","SF Pro Text","Segoe UI","Noto Sans Arabic",Tahoma,sans-serif;font-size:15px;line-height:1.55}
 button,input,select,textarea{font:inherit;color:inherit}
 .hidden{display:none!important}
-#app{display:flex;min-height:100vh}
-nav.side{width:220px;background:var(--card);border-inline-end:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;flex-shrink:0}
-nav.side .brand{font-weight:800;font-size:22px;color:var(--acc);padding:4px 10px 16px}
-nav.side button{display:flex;gap:10px;align-items:center;width:100%;padding:11px 12px;border:0;background:none;border-radius:10px;cursor:pointer;font-size:15px;text-align:start}
-nav.side button.on{background:var(--accbg);color:var(--acc);font-weight:700}
-main{flex:1;min-width:0;padding:20px 22px 110px;max-width:1100px;margin:0 auto;width:100%}
-nav.bottom{display:none}
-@media (max-width:820px){
-  nav.side{display:none}
-  main{padding:calc(14px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom))}
-  nav.bottom{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:20}
-  nav.bottom button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;font-size:11px;gap:2px;padding:4px 0;color:var(--muted)}
-  nav.bottom button .i{font-size:20px}
-  nav.bottom button.on{color:var(--acc);font-weight:700}
-}
-h1{font-size:24px;margin:0 0 4px}
-h2{font-size:18px;margin:22px 0 10px}
-.sub{color:var(--muted);font-size:14px;margin-bottom:14px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--shadow)}
-.grid{display:grid;gap:12px}
-.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.kpi .v{font-size:26px;font-weight:800}
-.kpi .l{color:var(--muted);font-size:13px}
-.list{display:flex;flex-direction:column;gap:10px}
-.item{cursor:pointer}
-.item .t{font-weight:700}
-.item .m{color:var(--muted);font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px}
-.chip{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;background:var(--line);color:var(--ink);white-space:nowrap}
-.chip.acc{background:var(--accbg);color:var(--acc)} .chip.work{background:var(--workbg);color:var(--work)}
-.chip.warn{background:var(--warnbg);color:var(--warn)} .chip.bad{background:var(--badbg);color:var(--bad)} .chip.good{background:var(--goodbg);color:var(--good)}
-.btn{border:0;border-radius:11px;padding:10px 16px;background:var(--acc);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;justify-content:center}
-@media (prefers-color-scheme:dark){.btn{color:#04201d}}
-.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
-.btn.soft{background:var(--accbg);color:var(--acc)}
-.btn.danger{background:var(--badbg);color:var(--bad)}
-.btn.sm{padding:6px 11px;font-size:14px;border-radius:9px}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.shell{max-width:520px;margin:0 auto;min-height:100vh;position:relative}
+main{padding:calc(10px + env(safe-area-inset-top)) 20px calc(120px + env(safe-area-inset-bottom))}
+
+/* ---------- الرأس ---------- */
+.hdr{display:flex;align-items:center;justify-content:space-between;height:44px;margin-bottom:6px}
+.hdr .ib{border:0;background:none;padding:6px;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:4px;font-size:13px}
+.hdr .ib.back{color:var(--muted)}
+.ptitle{font-size:24px;font-weight:800;margin:4px 0 2px;color:var(--ink)}
+.psub{color:var(--muted);font-size:13px;margin-bottom:16px}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:24px 0 12px}
+.sec h3{margin:0;font-size:17px;font-weight:800}
+.sec a,.link{color:var(--acc);font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;background:none;border:0}
+
+/* ---------- البطاقات ---------- */
+.card{background:var(--card);border-radius:var(--r);padding:16px;box-shadow:var(--sh)}
+.empty{color:var(--muted);text-align:center;padding:26px 10px;font-size:14px}
+
+/* بطاقة الرصيد الزرقاء */
+.hero{position:relative;margin:0 -20px;padding:calc(14px + env(safe-area-inset-top)) 20px 0;background:var(--acc);border-radius:0 0 34px 34px;color:#fff;overflow:hidden;min-height:150px}
+.hero .wave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hero .hdr .ib{color:#fff}
+.hero .ttl{font-size:22px;font-weight:800;position:relative;margin:6px 0 14px}
+.bal{position:relative;margin:-58px 0 0;z-index:2;display:flex;align-items:center;gap:12px;justify-content:space-between}
+.bal .big{font-size:30px;font-weight:800;letter-spacing:-.5px;color:var(--ink)}
+.bal .lbl{color:var(--muted);font-size:12px;margin-bottom:12px}
+.leg{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.leg i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.leg+.v{font-size:17px;font-weight:800;color:var(--ink);margin:0 13px 6px 0}
+
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.act{border:0;border-radius:var(--r);padding:20px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px;cursor:pointer;background:var(--card);color:var(--ink2);box-shadow:var(--sh)}
+.act svg.i{width:26px;height:26px;color:var(--acc)}
+.act.pri{background:var(--acc);color:#fff;box-shadow:var(--sh2)}
+.act.pri svg.i{color:#fff}
+
+/* المخطط العمودي */
+.chart .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;font-size:14px;font-weight:600}
+.pillsel{background:var(--acc)!important;color:#fff!important;border-radius:8px!important;padding:5px 10px!important;font-size:12px;border:0!important;width:auto!important;flex-shrink:0}
+.bars{display:flex;justify-content:space-around;align-items:flex-end;height:130px;gap:6px}
+.bar{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1}
+.bar .tr{width:9px;height:110px;background:#E9EDF5;border-radius:9px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.bar .fl{width:100%;background:var(--acc);border-radius:9px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.bar .yl{width:100%;background:var(--yel)}
+.bar small{font-size:11px;color:var(--muted)}
+.chart .ft{display:flex;justify-content:space-between;align-items:flex-end;margin-top:14px;font-size:12px;color:var(--muted)}
+.chart .ft b{display:block;color:var(--ink);font-size:13px}
+.obtn{border:1px solid var(--acc);color:var(--acc);background:none;border-radius:8px;padding:4px 12px;font-size:12px;cursor:pointer}
+
+/* عناصر القوائم (مثل المعاملات) */
+.tx{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.tx:last-child{border-bottom:0}
+.tile{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.tile svg.i{width:24px;height:24px}
+.c-blue{background:var(--accbg);color:var(--acc)} .c-yel{background:var(--yelbg);color:var(--yel)} .c-teal{background:var(--tealbg);color:var(--teal)}
+.c-org{background:var(--orgbg);color:var(--org)} .c-pur{background:var(--purbg);color:var(--pur)} .c-grn{background:var(--grnbg);color:var(--grn)} .c-red{background:var(--redbg);color:var(--red)}
+.tx .b{flex:1;min-width:0}
+.tx .t{font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx .m{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx .v{font-weight:800;color:var(--acc);font-size:14px;white-space:nowrap}
+.tx .v.mut{color:var(--muted);font-weight:600;font-size:12px}
+.listcard{background:var(--card);border-radius:var(--r);padding:4px 16px;box-shadow:var(--sh)}
+
+/* الصور الرمزية للأشخاص */
+.av{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex-shrink:0}
+.avbig{width:96px;height:96px;font-size:32px;margin:0 auto;box-shadow:0 0 0 5px #fff,0 0 0 6px var(--line)}
+.prof{text-align:center;padding:8px 0 4px}
+.prof h2{margin:12px 0 2px;font-size:20px}
+.prof .since{color:var(--acc);font-size:12px}
+.fieldrow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.fieldrow:last-child{border-bottom:0}
+.fieldrow small{display:block;color:var(--muted);font-size:12px}
+.fieldrow div{white-space:pre-wrap}
+
+/* مقياس نصف دائري (المهارات) */
+.gauge{text-align:center;position:relative}
+.gauge svg{width:100%;max-width:280px}
+.gauge .gv{position:absolute;top:56px;left:0;right:0}
+.gauge .gv b{font-size:40px;font-weight:800;display:block;line-height:1.1}
+.gauge .gv span{color:var(--muted);font-size:14px}
+.seg3{display:flex;justify-content:center;gap:22px;margin-bottom:14px;font-size:14px;color:var(--muted)}
+.seg3 button{border:0;background:none;color:var(--muted);cursor:pointer;padding:2px 0}
+.seg3 button.on{color:var(--ink);font-weight:800}
+.cube{display:block;margin:6px auto 0;width:150px}
+.bignum{text-align:center;margin-top:8px}
+.bignum b{font-size:34px;font-weight:800;display:block;line-height:1.1}
+.bignum span{color:var(--muted);font-size:14px}
+
+/* صفحة المهارة مثل صفحة المنتج */
+.pimg{background:linear-gradient(160deg,#EEF3FF,#E3EBFF);border-radius:24px;height:200px;display:flex;align-items:center;justify-content:center;margin-bottom:18px}
+.pimg svg.i{width:84px;height:84px;color:var(--acc);stroke-width:1.4}
+.ptl{font-size:20px;font-weight:800;margin:0}
+.poff{color:var(--acc);font-size:13px;font-weight:600;margin:2px 0 14px}
+.pdet{color:var(--muted);font-size:14px;line-height:1.9}
+.pdet b{color:var(--ink)}
+
+/* الأزرار */
+.btn{border:0;border-radius:12px;padding:13px 18px;background:var(--acc);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-content:center;box-shadow:var(--sh2);font-size:15px}
+.btn.wide{width:100%}
+.btn.ghost{background:var(--card);color:var(--acc);box-shadow:none;border:1px solid var(--line)}
+.btn.soft{background:var(--accbg);color:var(--acc);box-shadow:none}
+.btn.danger{background:var(--redbg);color:var(--red);box-shadow:none}
+.btn.sm{padding:8px 12px;font-size:13px;border-radius:10px;box-shadow:none}
 .btn:disabled{opacity:.55;cursor:default}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-label.f{display:block;margin-bottom:12px}
-label.f>span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px;font-weight:600}
-input[type=text],input[type=tel],input[type=password],input[type=date],input[type=number],input[type=search],select,textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;outline:none}
-input:focus,select:focus,textarea:focus{border-color:var(--acc)}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;background:var(--line);color:var(--ink2);white-space:nowrap}
+.chip.acc{background:var(--accbg);color:var(--acc)} .chip.yel{background:var(--yelbg);color:#B7791F} .chip.grn{background:var(--grnbg);color:#15803D} .chip.red{background:var(--redbg);color:var(--red)} .chip.pur{background:var(--purbg);color:var(--pur)}
+
+/* النماذج */
+label.f{display:block;margin-bottom:14px}
+label.f>span{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600}
+input[type=text],input[type=tel],input[type=password],input[type=date],input[type=number],input[type=search],select,textarea{width:100%;border:1px solid var(--line);background:#F8FAFD;border-radius:12px;padding:12px 14px;outline:none;color:var(--ink)}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);background:#fff}
 textarea{min-height:90px;resize:vertical}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-@media (max-width:520px){.two{grid-template-columns:1fr}}
-.quick textarea{min-height:70px;background:var(--card)}
-.empty{color:var(--muted);text-align:center;padding:26px 10px;font-size:14px}
-.md{font-size:15px}
+@media (max-width:420px){.two{grid-template-columns:1fr}}
+.search{position:relative;margin-bottom:14px}
+.search svg.i{position:absolute;top:12px;right:14px;color:var(--muted);width:20px;height:20px}
+.search input{padding-right:42px;background:var(--card);border-color:transparent;box-shadow:var(--sh)}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin-bottom:14px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{border:0;background:var(--card);color:var(--muted);border-radius:99px;padding:8px 16px;font-size:13px;cursor:pointer;white-space:nowrap;box-shadow:var(--sh)}
+.tabs button.on{background:var(--acc);color:#fff;font-weight:700}
+.pill-select{display:flex;gap:6px;flex-wrap:wrap}
+.pill-select label{border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:13px;cursor:pointer;background:#F8FAFD}
+.pill-select input{display:none}
+.pill-select label:has(input:checked){background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:700}
+.stars button{border:0;background:#F1F4FA;border-radius:10px;padding:8px 13px;margin-inline-end:4px;cursor:pointer}
+.stars button.on{background:var(--acc);color:#fff}
+
+/* شريط التنقل السفلي */
+.tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;background:var(--card);border-radius:26px 26px 0 0;box-shadow:0 -8px 30px rgba(27,37,89,.06);display:flex;align-items:center;justify-content:space-around;padding:10px 8px calc(10px + env(safe-area-inset-bottom));z-index:30}
+.tabbar button{border:0;background:none;color:#A3AED0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;cursor:pointer;flex:1;padding:4px 0}
+.tabbar button.on{color:var(--acc);font-weight:700}
+.tabbar .fab{flex:0 0 auto;width:58px;height:58px;border-radius:50%;background:var(--acc);color:#fff;margin-top:-44px;box-shadow:var(--sh2),0 0 0 6px var(--bg);justify-content:center}
+.tabbar .fab svg.i{width:26px;height:26px;stroke-width:2.2}
+
+/* الورقة المنبثقة */
+.sheet-bg{position:fixed;inset:0;background:rgba(27,37,89,.35);z-index:50;display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(2px)}
+.sheet{background:var(--bg);width:100%;max-width:520px;max-height:93vh;overflow:auto;border-radius:28px 28px 0 0;padding:8px 20px calc(24px + env(safe-area-inset-bottom))}
+.sheet .grab{width:40px;height:5px;border-radius:9px;background:#D5DCEA;margin:4px auto 8px}
+.sheet .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;position:sticky;top:-8px;background:var(--bg);padding:8px 0;z-index:2;gap:10px}
+.sheet .hd b{font-size:18px;font-weight:800}
+.x{border:0;background:var(--card);border-radius:50%;width:36px;height:36px;font-size:16px;cursor:pointer;box-shadow:var(--sh);flex-shrink:0}
+
+/* شاشات الدخول */
+.auth{min-height:100vh;display:flex;flex-direction:column}
+.auth .top{background:var(--acc);color:#fff;padding:calc(60px + env(safe-area-inset-top)) 24px 80px;border-radius:0 0 40px 40px;position:relative;overflow:hidden;text-align:center}
+.auth .top .wave{position:absolute;inset:0;width:100%;height:100%}
+.auth .top h1{position:relative;margin:10px 0 4px;font-size:28px}
+.auth .top p{position:relative;margin:0;opacity:.85;font-size:14px}
+.auth .logo{position:relative;width:72px;height:72px;border-radius:22px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;margin:0 auto}
+.auth .logo svg.i{width:36px;height:36px;color:#fff}
+.auth form,.auth .box{margin:-50px 20px 0;position:relative;z-index:2}
+.note{background:var(--yelbg);color:#9A6A12;border-radius:12px;padding:10px 12px;font-size:13px}
+.info{background:var(--accbg);color:var(--acc);border-radius:12px;padding:10px 12px;font-size:13px}
+
+/* نص المستشار */
+.md{font-size:14.5px;color:var(--ink2)}
 .md h2{font-size:16px;margin:16px 0 6px;color:var(--acc)}
-.md h3{font-size:15px;margin:12px 0 4px}
+.md h3{font-size:15px;margin:12px 0 4px;color:var(--ink)}
 .md p{margin:6px 0}
 .md ul,.md ol{padding-inline-start:22px;margin:6px 0}
-.md table{border-collapse:collapse;width:100%;font-size:13px;display:block;overflow-x:auto}
+.md table{border-collapse:collapse;width:100%;font-size:12.5px;display:block;overflow-x:auto}
 .md th,.md td{border:1px solid var(--line);padding:6px 8px;text-align:start;vertical-align:top}
-.md th{background:var(--bg)}
-.sheet-bg{position:fixed;inset:0;background:rgba(2,6,23,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
-@media (min-width:821px){.sheet-bg{align-items:center}}
-.sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
-@media (min-width:821px){.sheet{border-radius:18px}}
-.sheet .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;position:sticky;top:-18px;background:var(--card);padding:6px 0;z-index:2}
-.sheet .hd b{font-size:18px}
-.x{border:0;background:var(--bg);border-radius:99px;width:34px;height:34px;font-size:18px;cursor:pointer}
-.center-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;width:100%}
-.auth{max-width:380px;width:100%}
-.auth .logo{font-size:44px;text-align:center}
-.auth h1{text-align:center}
-.auth .sub{text-align:center}
-.toast{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:90;font-size:14px;max-width:90vw}
-.spin{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:s .8s linear infinite}
-@keyframes s{to{transform:rotate(360deg)}}
-.loading{display:flex;gap:10px;align-items:center;color:var(--muted);padding:14px 0}
-.lvl{display:inline-flex;gap:3px;vertical-align:middle}
-.lvl i{width:12px;height:8px;border-radius:3px;background:var(--line);display:inline-block}
-.lvl i.on{background:var(--acc)}
-.stars button{border:0;background:var(--bg);border-radius:8px;padding:6px 10px;margin-inline-end:4px;cursor:pointer}
-.stars button.on{background:var(--acc);color:#fff}
-.q{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.md th{background:#F6F8FC}
+.md strong{color:var(--ink)}
+.fb{display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+
+/* الاختبار */
+.q{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px;box-shadow:var(--sh)}
 .q .qt{font-weight:700;margin-bottom:8px}
-.q label{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;border-radius:8px;cursor:pointer}
-.q label.right{background:var(--goodbg)} .q label.wrong{background:var(--badbg)}
-.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px;gap:3px;flex-wrap:wrap}
-.seg button{flex:1;border:0;background:none;padding:7px 8px;border-radius:8px;cursor:pointer;font-size:13px;white-space:nowrap}
-.seg button.on{background:var(--card);font-weight:700;box-shadow:var(--shadow)}
-.note{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px}
-.info{background:var(--accbg);color:var(--acc);border-radius:10px;padding:10px 12px;font-size:14px}
+.q label{display:flex;gap:10px;align-items:flex-start;padding:8px;border-radius:10px;cursor:pointer}
+.q label.right{background:var(--grnbg)} .q label.wrong{background:var(--redbg)}
+.lvl{display:inline-flex;gap:3px;vertical-align:middle}
+.lvl i{width:14px;height:6px;border-radius:3px;background:#E3E8F2;display:inline-block}
+.lvl i.on{background:var(--acc)}
+
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.tool{border:0;text-align:start;cursor:pointer;display:flex;flex-direction:column;gap:10px}
+.tool b{font-size:14px;color:var(--ink)}
+.tool small{color:var(--muted);font-size:12px}
+.tool.pri{background:var(--acc);color:#fff;box-shadow:var(--sh2)}
+.tool.pri b,.tool.pri small{color:#fff}
+.tool.pri .tile{background:rgba(255,255,255,.2);color:#fff}
+
+.toast{position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:14px;z-index:90;font-size:14px;max-width:90vw;box-shadow:var(--sh)}
+.spin{display:inline-block;width:18px;height:18px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.loading{display:flex;gap:10px;align-items:center;color:var(--muted);padding:16px 0}
+.center{min-height:100vh;display:flex;align-items:center;justify-content:center}
 .score{font-weight:800;color:var(--acc)}
-.fb{display:flex;gap:6px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)}
-.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
-.tool{cursor:pointer;text-align:start}
-.tool .e{font-size:24px}
-.tool b{display:block;margin-top:4px}
-.tool small{color:var(--muted)}
-a{color:var(--acc)}
-.pill-select{display:flex;gap:6px;flex-wrap:wrap}
-.pill-select label{border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:13px;cursor:pointer}
-.pill-select input{display:none}
-.pill-select input:checked+span{color:var(--acc);font-weight:700}
-.pill-select label:has(input:checked){background:var(--accbg);border-color:var(--acc)}
 </style>
 </head>
 <body>
@@ -318,6 +407,66 @@ async function bioVerify() {
   return true;
 }
 
+
+/* ================= الأيقونات والألوان ================= */
+const IC = {
+  home: '<path d="M3 9.5l9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+  brief: '<rect x="2" y="7" width="20" height="14" rx="3"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  menu: '<line x1="4" y1="7" x2="20" y2="7"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="13" y1="17" x2="20" y2="17"/>',
+  back: '<polyline points="9 18 15 12 9 6"/>',
+  bag: '<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  bars: '<line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/>',
+  car: '<path d="M3 13l2.2-5.5A2 2 0 0 1 7.1 6h9.8a2 2 0 0 1 1.9 1.5L21 13v4a1 1 0 0 1-1 1h-1"/><path d="M5 18H4a1 1 0 0 1-1-1v-4h18"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/><line x1="9.5" y1="18" x2="14.5" y2="18"/>',
+  tool: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  box: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
+  truck: '<rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/>',
+  gift: '<polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  trend: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  award: '<circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>',
+  phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  bulb: '<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/>',
+  edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
+  chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
+};
+const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24">${IC[n] || IC.gift}</svg>`;
+const CAT_STYLE = {
+  'سيارات وتجارة': ['car', 'c-blue'], 'صيانة وخدمات': ['tool', 'c-yel'], 'قطع غيار واستيراد': ['box', 'c-teal'],
+  'عقارات': ['home', 'c-org'], 'توريدات': ['truck', 'c-blue'], 'تعليم وتدريب': ['book', 'c-yel'],
+  'استشارات': ['msg', 'c-pur'], 'تقنية': ['cpu', 'c-teal'], 'أخرى': ['gift', 'c-blue'],
+};
+const SKILL_STYLE = { 'فنية': ['tool', 'c-yel'], 'إدارية': ['brief', 'c-blue'], 'مالية': ['bars', 'c-teal'], 'تقنية': ['cpu', 'c-pur'], 'بيع وتفاوض': ['users', 'c-org'], 'لغات': ['msg', 'c-blue'], 'أخرى': ['target', 'c-blue'] };
+const INS_STYLE = { opportunity: ['zap', 'c-blue'], match: ['link', 'c-teal'], plan: ['trend', 'c-yel'], ask: ['chat', 'c-pur'], skills: ['target', 'c-org'], test: ['award', 'c-grn'] };
+const tile = ([n, c]) => `<div class="tile ${c}">${ic(n)}</div>`;
+const AV_COLORS = ['c-blue', 'c-yel', 'c-teal', 'c-org', 'c-pur', 'c-grn'];
+function avatar(c, big = false) {
+  const nm = (c?.name || c?.code || '؟').trim();
+  const parts = nm.split(/\s+/);
+  const ini = (parts[0]?.[0] || '') + (parts[1]?.[0] || '');
+  let h = 0; for (const ch of nm) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `<div class="av ${big ? 'avbig' : ''} ${AV_COLORS[h % AV_COLORS.length]}">${esc(ini)}</div>`;
+}
+const WAVE = `<svg class="wave" viewBox="0 0 400 200" preserveAspectRatio="none"><path d="M0 60 C 90 10, 160 110, 260 50 S 380 20, 400 40 L400 0 L0 0Z" fill="rgba(255,255,255,.08)"/><path d="M0 140 C 120 80, 200 190, 300 120 S 380 90, 400 110 L400 200 L0 200Z" fill="rgba(255,255,255,.07)"/><circle cx="340" cy="30" r="60" fill="rgba(255,255,255,.05)"/></svg>`;
+
+/* أسماء الأشخاص بدل الأكواد */
+const contactById = id => DB.contacts.find(c => c._id === id);
+const nameOf = id => { const c = contactById(id); return c ? (c.name || c.code) : ''; };
+function namify(text) {
+  return String(text || '').replace(/C-\d{3,}/g, code => { const c = DB.contacts.find(x => x.code === code); return c?.name ? c.name : code; });
+}
+const sortContacts = () => DB.contacts.sort((a, b) => (a.name || a.code || '').localeCompare(b.name || b.code || '', 'ar'));
+
 /* ================= الإقلاع والدخول ================= */
 const root = $('#root');
 async function boot() {
@@ -332,14 +481,15 @@ async function boot() {
   if (localStorage.getItem(bioKey())) return screenLock();
   await enterApp();
 }
+const authTop = (icon, title, sub) => `<div class="top">${WAVE}<div class="logo">${ic(icon)}</div><h1>${title}</h1><p>${sub}</p></div>`;
 
 function screenLogin() {
-  root.innerHTML = `<div class="center-screen"><form class="auth card" id="f">
-    <div class="logo">💡</div><h1>فرصي</h1><div class="sub">سجل الفرص والأشخاص والمهارات</div>
-    <label class="f"><span>اسم المستخدم</span><input type="text" name="u" autocomplete="username" required dir="ltr"></label>
-    <label class="f"><span>كلمة المرور</span><input type="password" name="p" autocomplete="current-password" required dir="ltr"></label>
-    <button class="btn" style="width:100%">دخول</button>
-    <p class="sub" style="margin-top:12px">نفس حساب تطبيق مصروفات الأسطول.</p></form></div>`;
+  root.innerHTML = `<div class="shell auth">${authTop('bulb', 'فرصي', 'الفرص والأشخاص والمهارات في مكان واحد')}
+    <form class="card" id="f">
+      <label class="f"><span>اسم المستخدم</span><input type="text" name="u" autocomplete="username" required dir="ltr"></label>
+      <label class="f"><span>كلمة المرور</span><input type="password" name="p" autocomplete="current-password" required dir="ltr"></label>
+      <button class="btn wide">دخول</button>
+      <p class="psub" style="text-align:center;margin:12px 0 0">نفس حساب تطبيق مصروفات الأسطول</p></form></div>`;
   $('#f').onsubmit = async e => {
     e.preventDefault(); const f = e.target; const b = $('button', f); b.disabled = true;
     let u = f.u.value.trim(); if (!u.includes('@')) u = `${u.toLowerCase()}@${EMAIL_DOMAIN}`;
@@ -349,21 +499,21 @@ function screenLogin() {
     boot();
   };
 }
-
 async function getKeycheck() { return (await store.list()).find(r => r.kind === 'keycheck'); }
+const loadingScreen = msg => `<div class="center"><div class="loading"><span class="spin"></span> ${msg}</div></div>`;
+const errorScreen = msg => `<div class="center"><div class="card" style="margin:20px;text-align:center"><p>${esc(msg)}</p><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div></div>`;
 
 async function screenPass() {
-  root.innerHTML = `<div class="center-screen"><div class="loading"><span class="spin"></span> جارٍ التحميل…</div></div>`;
-  let kc; try { kc = await getKeycheck(); } catch (e) { root.innerHTML = `<div class="center-screen"><div class="card auth"><p>تعذر الاتصال: ${esc(e.message)}</p><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div></div>`; return; }
+  root.innerHTML = loadingScreen('جارٍ التحميل…');
+  let kc; try { kc = await getKeycheck(); } catch (e) { root.innerHTML = errorScreen('تعذر الاتصال: ' + e.message); return; }
   const first = !kc;
-  root.innerHTML = `<div class="center-screen"><form class="auth card" id="f">
-    <div class="logo">🔐</div><h1>${first ? 'أنشئ كلمة سر التشفير' : 'كلمة سر التشفير'}</h1>
-    <div class="sub">${first ? 'بياناتك تُشفّر على جهازك قبل رفعها، ولا يستطيع أحد قراءتها بدون هذه الكلمة.' : 'أدخلها مرة واحدة على هذا الجهاز.'}</div>
-    ${first ? `<div class="note" style="margin-bottom:12px">⚠️ لو نسيتها تضيع البيانات نهائيًا. اكتبها في مكان آمن.</div>` : ''}
-    <label class="f"><span>كلمة سر التشفير (8 أحرف على الأقل)</span><input type="password" name="p" minlength="8" required autocomplete="new-password"></label>
-    ${first ? `<label class="f"><span>تأكيدها</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>` : ''}
-    <button class="btn" style="width:100%">${first ? 'إنشاء وفتح' : 'فتح'}</button>
-    ${DEMO ? '' : `<p style="text-align:center"><a href="#" id="lo">تسجيل خروج</a></p>`}</form></div>`;
+  root.innerHTML = `<div class="shell auth">${authTop('lock', first ? 'أنشئ كلمة سر التشفير' : 'كلمة سر التشفير', first ? 'بياناتك تُشفّر على جهازك قبل رفعها' : 'أدخلها مرة واحدة على هذا الجهاز')}
+    <form class="card" id="f">
+      ${first ? `<div class="note" style="margin-bottom:14px">⚠️ لو نسيتها تضيع البيانات نهائيًا. اكتبها في مكان آمن.</div>` : ''}
+      <label class="f"><span>كلمة سر التشفير (8 أحرف على الأقل)</span><input type="password" name="p" minlength="8" required autocomplete="new-password"></label>
+      ${first ? `<label class="f"><span>تأكيدها</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>` : ''}
+      <button class="btn wide">${first ? 'إنشاء وفتح' : 'فتح'}</button>
+      ${DEMO ? '' : `<p style="text-align:center;margin:14px 0 0"><a href="#" class="link" id="lo">تسجيل خروج</a></p>`}</form></div>`;
   $('#lo') && ($('#lo').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); });
   $('#f').onsubmit = async e => {
     e.preventDefault(); const f = e.target; const b = $('button', f);
@@ -386,17 +536,13 @@ async function screenPass() {
     } catch (err) { b.disabled = false; b.textContent = 'فتح'; toast('كلمة السر غير صحيحة'); }
   };
 }
-
 function screenLock() {
-  root.innerHTML = `<div class="center-screen"><div class="auth card" style="text-align:center">
-    <div class="logo">🙂</div><h1>فرصي مقفل</h1><div class="sub">افتح باستخدام Face ID أو Touch ID</div>
-    <button class="btn" id="u" style="width:100%">فتح</button>
-    <p><a href="#" id="pw">استخدم كلمة سر التشفير</a></p></div></div>`;
-  const go = async () => { try { await bioVerify(); await enterApp(); } catch { toast('لم يتم التحقق'); } };
-  $('#u').onclick = go;
+  root.innerHTML = `<div class="shell auth">${authTop('lock', 'فرصي مقفل', 'افتح باستخدام Face ID أو Touch ID')}
+    <div class="card box" style="text-align:center"><button class="btn wide" id="u">فتح</button>
+    <p style="margin:14px 0 0"><a href="#" class="link" id="pw">استخدم كلمة سر التشفير</a></p></div></div>`;
+  $('#u').onclick = async () => { try { await bioVerify(); await enterApp(); } catch { toast('لم يتم التحقق'); } };
   $('#pw').onclick = async e => { e.preventDefault(); await idbDel('key:' + USER.id); KEY = null; screenPass(); };
 }
-
 function offerBio() {
   sheet('تفعيل Face ID', `<p>هل تريد فتح التطبيق بـ Face ID بدل كتابة كلمة السر في كل مرة؟</p>
     <div class="row"><button class="btn" id="y">تفعيل</button><button class="btn ghost" id="n">لاحقًا</button></div>`, el => {
@@ -406,34 +552,36 @@ function offerBio() {
 }
 
 /* ================= الهيكل والتنقل ================= */
-const TABS = [
-  ['home', '🏠', 'الرئيسية'], ['opps', '💡', 'الفرص'], ['contacts', '👥', 'الأشخاص'],
-  ['skills', '🎯', 'المهارات'], ['advisor', '🧠', 'المستشار'], ['me', '👤', 'ملفي'],
-];
-const S = { tab: 'home', q: '', filter: 'open', skillFilter: 'all' };
+const TABS_R = [['home', 'home', 'الرئيسية'], ['opps', 'brief', 'الفرص'], ['contacts', 'users', 'الأشخاص']];
+const TABS_L = [['skills', 'target', 'المهارات'], ['advisor', 'zap', 'المستشار'], ['me', 'user', 'ملفي']];
+const S = { tab: 'home', q: '', filter: 'open', skillFilter: 'all', range: 6 };
 
 async function enterApp() {
-  root.innerHTML = `<div class="center-screen"><div class="loading"><span class="spin"></span> جارٍ فك التشفير…</div></div>`;
-  try { await loadAll(); } catch (e) { root.innerHTML = `<div class="center-screen"><div class="card auth"><p>تعذر تحميل البيانات: ${esc(e.message)}</p><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div></div>`; return; }
-  root.innerHTML = `<div id="app">
-    <nav class="side"><div class="brand">💡 فرصي</div>${TABS.map(t => `<button data-t="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join('')}</nav>
-    <main id="main"></main>
-    <nav class="bottom">${TABS.map(t => `<button data-t="${t[0]}"><span class="i">${t[1]}</span>${t[2]}</button>`).join('')}</nav></div>`;
-  $$('[data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.q = ''; render(); window.scrollTo(0, 0); });
+  root.innerHTML = loadingScreen('جارٍ فك التشفير…');
+  try { await loadAll(); sortContacts(); } catch (e) { root.innerHTML = errorScreen('تعذر تحميل البيانات: ' + e.message); return; }
+  const tb = t => `<button data-t="${t[0]}">${ic(t[1])}<span>${t[2]}</span></button>`;
+  root.innerHTML = `<div class="shell"><main id="main"></main>
+    <nav class="tabbar">${TABS_R.map(tb).join('')}<button class="fab" id="fab" aria-label="فرصة سريعة">${ic('plus')}</button>${TABS_L.map(tb).join('')}</nav></div>`;
+  $$('[data-t]').forEach(b => b.onclick = () => go(b.dataset.t));
+  $('#fab').onclick = quickCapture;
   if (DEMO) toast('وضع التجربة: البيانات محفوظة على هذا المتصفح فقط');
   render();
 }
+function go(t) { S.tab = t; S.q = ''; render(); window.scrollTo(0, 0); }
 function render() {
   $$('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab));
   const m = $('#main');
   ({ home: vHome, opps: vOpps, contacts: vContacts, skills: vSkills, advisor: vAdvisor, me: vMe })[S.tab](m);
 }
+const header = (title, sub = '') => `<div class="hdr"><span></span><button class="ib" data-menu aria-label="القائمة">${ic('menu')}</button></div>
+  <div class="ptitle">${title}</div>${sub ? `<div class="psub">${sub}</div>` : '<div style="height:14px"></div>'}`;
+function bindHeader(m) { $$('[data-menu]', m).forEach(b => b.onclick = () => go('me')); }
 
 /* ================= الورقة المنبثقة ================= */
 function sheet(title, html, onMount) {
   closeSheet();
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'sheet';
-  bg.innerHTML = `<div class="sheet"><div class="hd"><b>${esc(title)}</b><button class="x" aria-label="إغلاق">✕</button></div><div class="bd">${html}</div></div>`;
+  bg.innerHTML = `<div class="sheet"><div class="grab"></div><div class="hd"><b>${esc(title)}</b><button class="x" aria-label="إغلاق">✕</button></div><div class="bd">${html}</div></div>`;
   bg.onclick = e => { if (e.target === bg) closeSheet(); };
   $('.x', bg).onclick = closeSheet;
   document.body.appendChild(bg); document.body.style.overflow = 'hidden';
@@ -441,96 +589,124 @@ function sheet(title, html, onMount) {
 }
 function closeSheet() { $('#sheet')?.remove(); document.body.style.overflow = ''; }
 
+/* ================= التقاط سريع ================= */
+function quickCapture() {
+  sheet('فرصة سريعة', `<div class="psub" style="margin-top:-6px">اكتب ما سمعته كما هو، حتى بالعامية.</div>
+    <textarea id="qt" rows="5" placeholder="مثال: محمد صاحب معرض في أكتوبر بيقول عنده 5 عربيات محتاجة دوكو وعاوز ورشة أمينة بسعر كويس…"></textarea>
+    <label class="f" style="margin-top:12px"><span>مع من؟ (اختياري)</span>${contactPicker([])}</label>
+    <div class="row"><button class="btn" id="qa">${ic('zap')} حفظ وتحليل</button><button class="btn ghost" id="qs">حفظ فقط</button><button class="btn ghost" id="full">نموذج كامل</button></div>`, el => {
+    setTimeout(() => $('#qt', el)?.focus(), 200);
+    const done = async analyze => {
+      const t = $('#qt', el).value.trim(); if (!t) return toast('اكتب الفرصة أولًا');
+      const o = { title: t.split(/\s+/).slice(0, 7).join(' '), text: t, circle: 'civil', category: 'أخرى', status: 'جديدة', contacts: $$('input[name=contacts]:checked', el).map(x => x.value) };
+      await save('opportunity', o); closeSheet(); toast('تم الحفظ');
+      if (analyze) { S.tab = 'opps'; render(); openOpp(o, true); } else render();
+    };
+    $('#qa', el).onclick = () => done(true); $('#qs', el).onclick = () => done(false);
+    $('#full', el).onclick = () => oppForm();
+  });
+}
+
 /* ================= الرئيسية ================= */
+const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+function donut(pctA) {
+  const a = Math.max(0, Math.min(100, pctA));
+  return `<svg viewBox="0 0 100 100" width="104" height="104" style="flex-shrink:0">
+    <circle cx="50" cy="50" r="38" fill="none" stroke="#F5B83D" stroke-width="16"/>
+    <circle cx="50" cy="50" r="38" fill="none" stroke="#2F6BFF" stroke-width="16" pathLength="100" stroke-dasharray="${a} 100" transform="rotate(-90 50 50)"/>
+    <text x="50" y="47" text-anchor="middle" font-size="13" font-weight="800" fill="#1B2559">${Math.round(a)}%</text>
+    <text x="50" y="61" text-anchor="middle" font-size="8" fill="#8F9BBA">مفتوحة</text></svg>`;
+}
 function vHome(m) {
   const open = DB.opps.filter(o => OPEN_STATUS.includes(o.status));
+  const won = DB.opps.filter(o => o.status === 'تمت بنجاح');
   const due = open.filter(o => o.follow && o.follow <= today()).sort((a, b) => a.follow.localeCompare(b.follow));
   const value = open.reduce((s, o) => s + (Number(o.value) || 0), 0);
-  const top = [...open].filter(o => o.score).sort((a, b) => b.score - a.score).slice(0, 5);
-  const avgSkill = DB.skills.filter(s => s.status !== 'مقترحة').length ? (DB.skills.filter(s => s.status !== 'مقترحة').reduce((s, x) => s + (x.level || 0), 0) / DB.skills.filter(s => s.status !== 'مقترحة').length).toFixed(1) : '—';
+  const wonVal = won.reduce((s, o) => s + (Number(o.value) || 0), 0);
+  const pctOpen = DB.opps.length ? open.length / DB.opps.length * 100 : 0;
+  // آخر N شهور
+  const now = new Date(); const months = [];
+  for (let k = S.range - 1; k >= 0; k--) { const d = new Date(now.getFullYear(), now.getMonth() - k, 1); months.push({ key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: AR_MONTHS[d.getMonth()].slice(0, 5), all: 0, won: 0 }); }
+  for (const o of DB.opps) { const cd = new Date(o.created || 0); const ck = `${cd.getFullYear()}-${String(cd.getMonth() + 1).padStart(2, '0')}`; const mo = months.find(x => x.key === ck); if (mo) { mo.all++; if (o.status === 'تمت بنجاح') mo.won++; } }
+  const mx = Math.max(1, ...months.map(x => x.all));
   const hr = new Date().getHours();
   m.innerHTML = `
-    <h1>${hr < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc((DB.profile?.name || '').split(' ')[0])}</h1>
-    <div class="sub">${new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-    <div class="card quick" style="margin-bottom:14px">
-      <b>✍️ التقط فرصة بسرعة</b>
-      <div class="sub" style="margin:2px 0 8px">اكتب ما سمعته كما هو، حتى بالعامية.</div>
-      <textarea id="qt" placeholder="مثال: محمد صاحب معرض في أكتوبر بيقول عنده 5 عربيات محتاجة دوكو وعاوز ورشة أمينة بسعر كويس…"></textarea>
-      <div class="row" style="margin-top:8px"><button class="btn" id="qa">حفظ وتحليل</button><button class="btn ghost" id="qs">حفظ فقط</button></div>
+    <div class="hero">${WAVE}
+      <div class="hdr"><span style="font-size:13px;opacity:.85">${hr < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc((DB.profile?.name || '').split(' ')[0])}</span><button class="ib" data-menu>${ic('menu')}</button></div>
+      <div class="ttl">لوحة الفرص</div><div style="height:64px"></div></div>
+    <div class="card bal">
+      <div style="min-width:0">
+        <div class="big">${value ? Number(value).toLocaleString('ar-EG') : '0'} <small style="font-size:14px;color:var(--muted)">ج.م</small></div>
+        <div class="lbl">القيمة المتوقعة للفرص المفتوحة</div>
+        <div class="leg"><i style="background:var(--acc)"></i> مفتوحة</div><div class="v">${open.length} <small style="font-size:12px;color:var(--muted);font-weight:500">فرصة</small></div>
+        <div class="leg"><i style="background:var(--yel)"></i> تمت بنجاح</div><div class="v">${won.length}${wonVal ? ` <small style="font-size:12px;color:var(--muted);font-weight:500">· ${money(wonVal)}</small>` : ''}</div>
+      </div>${donut(pctOpen)}</div>
+    <div class="acts">
+      <button class="act pri" id="newOpp">${ic('bag')}فرصة جديدة</button>
+      <button class="act" id="toAdv">${ic('bars')}اسأل المستشار</button>
     </div>
-    <div class="grid kpis">
-      <div class="card kpi"><div class="v">${open.length}</div><div class="l">فرص مفتوحة</div></div>
-      <div class="card kpi"><div class="v" style="font-size:20px">${value ? money(value) : '—'}</div><div class="l">قيمة متوقعة</div></div>
-      <div class="card kpi"><div class="v" style="color:${due.length ? 'var(--warn)' : 'inherit'}">${due.length}</div><div class="l">متابعات مستحقة</div></div>
-      <div class="card kpi"><div class="v">${DB.contacts.length}</div><div class="l">أشخاص</div></div>
-      <div class="card kpi"><div class="v">${avgSkill}</div><div class="l">متوسط مستوى المهارات /5</div></div>
+    <div class="card chart" style="margin-top:16px">
+      <div class="hd"><span>الفرص حسب الشهر</span><select class="pillsel" id="rng"><option value="6" ${S.range == 6 ? 'selected' : ''}>6 شهور</option><option value="3" ${S.range == 3 ? 'selected' : ''}>3 شهور</option></select></div>
+      <div class="bars">${months.map(x => `<div class="bar"><div class="tr"><div class="fl" style="height:${x.all / mx * 100}%"><div class="yl" style="height:${x.all ? x.won / x.all * 100 : 0}%"></div></div></div><small>${x.label}</small></div>`).join('')}</div>
+      <div class="ft"><div>إجمالي الفرص المسجلة<b>${DB.opps.length} فرصة · ${DB.contacts.length} شخص</b></div><button class="obtn" data-go="opps">عرض التفاصيل</button></div>
     </div>
-    <h2>⏰ متابعات مستحقة</h2>
-    <div class="list">${due.length ? due.map(oppItem).join('') : `<div class="card empty">لا توجد متابعات مستحقة اليوم 👌</div>`}</div>
-    <h2>⭐ أعلى الفرص تقييمًا</h2>
-    <div class="list">${top.length ? top.map(oppItem).join('') : `<div class="card empty">حلّل فرصك ليظهر تقييمها هنا.</div>`}</div>
-    <h2>🧠 آخر النصائح</h2>
-    <div class="list">${DB.insights.slice(0, 3).map(insItem).join('') || `<div class="card empty">لا توجد نصائح بعد. جرّب قسم المستشار.</div>`}</div>`;
-  bindItems(m);
-  const quick = async analyze => {
-    const t = $('#qt').value.trim(); if (!t) return toast('اكتب الفرصة أولًا');
-    const o = { title: t.split(/\s+/).slice(0, 7).join(' '), text: t, circle: 'civil', category: 'أخرى', status: 'جديدة', contacts: [] };
-    await save('opportunity', o); toast('تم الحفظ');
-    if (analyze) { S.tab = 'opps'; render(); openOpp(o, true); } else render();
-  };
-  $('#qa').onclick = () => quick(true); $('#qs').onclick = () => quick(false);
+    <div class="sec"><h3>متابعات مستحقة</h3>${due.length ? `<span class="chip yel">${due.length}</span>` : ''}</div>
+    <div class="listcard">${due.length ? due.map(oppItem).join('') : `<div class="empty">لا توجد متابعات مستحقة اليوم 👌</div>`}</div>
+    <div class="sec"><h3>آخر النصائح</h3><a data-go="advisor">عرض الكل</a></div>
+    <div class="listcard">${DB.insights.slice(0, 4).map(insItem).join('') || `<div class="empty">لا توجد نصائح بعد. اضغط زر + لتسجيل أول فرصة.</div>`}</div>`;
+  bindHeader(m); bindItems(m);
+  $('#newOpp').onclick = () => oppForm();
+  $('#toAdv').onclick = () => go('advisor');
+  $('#rng').onchange = e => { S.range = Number(e.target.value); vHome(m); };
+  $$('[data-go]', m).forEach(b => b.onclick = () => go(b.dataset.go));
 }
 
 function oppItem(o) {
   const st = o.status;
-  const cls = st === 'تمت بنجاح' ? 'good' : (st === 'لم تنجح' || st === 'مرفوضة') ? 'bad' : st === 'جارية' ? 'acc' : '';
   const late = o.follow && o.follow <= today() && OPEN_STATUS.includes(st);
-  return `<div class="card item" data-opp="${o._id}"><div class="t">${esc(o.title)}</div><div class="m">
-    <span class="chip ${cls}">${esc(st)}</span>
-    ${o.circle === 'work' ? '<span class="chip work">عمل</span>' : ''}
-    ${o.score ? `<span class="score">${o.score}/10</span>` : ''}
-    ${o.value ? `<span>${money(o.value)}</span>` : ''}
-    ${(o.contacts || []).map(id => `<span class="chip">${esc(codeOf(id))}</span>`).join('')}
-    ${o.follow ? `<span class="${late ? 'chip warn' : ''}">⏰ ${fmtDate(o.follow)}</span>` : ''}
-    </div>${o.next ? `<div class="m">➡️ ${esc(o.next)}</div>` : ''}</div>`;
+  const names = (o.contacts || []).map(nameOf).filter(Boolean).join('، ');
+  const meta = [names, late ? `⏰ ${fmtDate(o.follow)}` : fmtDate(o.created), st].filter(Boolean).join(' · ');
+  const right = o.value ? `<div class="v">${Number(o.value).toLocaleString('ar-EG')} ج.م</div>` : o.score ? `<div class="v">${o.score}/10</div>` : `<div class="v mut">${esc(st)}</div>`;
+  return `<div class="tx" data-opp="${o._id}">${tile(CAT_STYLE[o.category] || CAT_STYLE['أخرى'])}<div class="b"><div class="t">${esc(o.title)}</div><div class="m" style="${late ? 'color:#B7791F' : ''}">${esc(meta)}</div></div>${right}</div>`;
 }
 function insItem(i) {
-  const icon = { opportunity: '💡', match: '🔗', plan: '📈', ask: '💬', skills: '🎯', test: '📝' }[i.type] || '🧠';
-  return `<div class="card item" data-ins="${i._id}"><div class="t">${icon} ${esc(i.title)}</div><div class="m"><span>${fmtDate(i.created)}</span>${i.rating === 1 ? '<span class="chip good">مفيدة</span>' : i.rating === -1 ? '<span class="chip bad">غير مفيدة</span>' : ''}</div></div>`;
+  const r = i.rating === 1 ? '<div class="v" style="color:var(--grn)">👍</div>' : i.rating === -1 ? '<div class="v" style="color:var(--red)">👎</div>' : '';
+  return `<div class="tx" data-ins="${i._id}">${tile(INS_STYLE[i.type] || INS_STYLE.ask)}<div class="b"><div class="t">${esc(namify(i.title))}</div><div class="m">${fmtDate(i.created)}</div></div>${r}</div>`;
 }
 function bindItems(el) {
   $$('[data-opp]', el).forEach(x => x.onclick = () => openOpp(DB.opps.find(o => o._id === x.dataset.opp)));
-  $$('[data-con]', el).forEach(x => x.onclick = () => openContact(DB.contacts.find(o => o._id === x.dataset.con)));
+  $$('[data-con]', el).forEach(x => x.onclick = () => openContact(contactById(x.dataset.con)));
   $$('[data-skill]', el).forEach(x => x.onclick = () => openSkill(DB.skills.find(o => o._id === x.dataset.skill)));
   $$('[data-ins]', el).forEach(x => x.onclick = () => openInsight(DB.insights.find(o => o._id === x.dataset.ins)));
 }
+function searchBox(ph) { return `<div class="search">${ic('search')}<input type="search" id="q" placeholder="${ph}" value="${esc(S.q)}"></div>`; }
+function bindSearch(m, view) { $('#q', m).oninput = e => { S.q = e.target.value; const p = e.target.selectionStart; view(m); const i = $('#q', m); i.focus(); i.setSelectionRange(p, p); }; }
 
 /* ================= الفرص ================= */
 function vOpps(m) {
   const q = S.q.toLowerCase();
-  let list = DB.opps.filter(o => !q || [o.title, o.text, o.category, ...(o.contacts || []).map(codeOf)].join(' ').toLowerCase().includes(q));
+  let list = DB.opps.filter(o => !q || [o.title, o.text, o.category, ...(o.contacts || []).map(nameOf)].join(' ').toLowerCase().includes(q));
   if (S.filter === 'open') list = list.filter(o => OPEN_STATUS.includes(o.status));
   if (S.filter === 'done') list = list.filter(o => !OPEN_STATUS.includes(o.status));
   if (S.filter === 'work') list = list.filter(o => o.circle === 'work');
-  m.innerHTML = `<div class="top"><div><h1>الفرص</h1><div class="sub">${DB.opps.length} فرصة مسجلة</div></div><button class="btn" id="add">+ فرصة</button></div>
-    <input type="search" id="q" placeholder="بحث…" value="${esc(S.q)}" style="margin-bottom:10px">
-    <div class="seg" style="margin-bottom:12px">${[['open','المفتوحة'],['all','الكل'],['done','المغلقة'],['work','دائرة العمل']].map(f => `<button data-f="${f[0]}" class="${S.filter === f[0] ? 'on' : ''}">${f[1]}</button>`).join('')}</div>
-    <div class="list">${list.map(oppItem).join('') || `<div class="card empty">لا توجد فرص هنا.</div>`}</div>`;
-  $('#add').onclick = () => oppForm();
-  $('#q').oninput = e => { S.q = e.target.value; const p = e.target.selectionStart; vOpps(m); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
-  $$('[data-f]').forEach(b => b.onclick = () => { S.filter = b.dataset.f; vOpps(m); });
+  if (S.filter === 'top') list = list.filter(o => o.score).sort((a, b) => b.score - a.score);
+  m.innerHTML = `${header('الفرص', `${DB.opps.length} فرصة مسجلة`)}
+    ${searchBox('ابحث بالعنوان أو اسم الشخص…')}
+    <div class="tabs">${[['open', 'المفتوحة'], ['top', 'الأعلى تقييمًا'], ['all', 'الكل'], ['done', 'المغلقة'], ['work', 'دائرة العمل']].map(f => `<button data-f="${f[0]}" class="${S.filter === f[0] ? 'on' : ''}">${f[1]}</button>`).join('')}</div>
+    <div class="listcard">${list.map(oppItem).join('') || `<div class="empty">لا توجد فرص هنا. اضغط زر + لإضافة فرصة.</div>`}</div>`;
+  bindHeader(m); bindSearch(m, vOpps);
+  $$('[data-f]', m).forEach(b => b.onclick = () => { S.filter = b.dataset.f; vOpps(m); });
   bindItems(m);
 }
-
 function contactPicker(selected = []) {
-  if (!DB.contacts.length) return `<div class="sub">لا يوجد أشخاص بعد. أضفهم من قسم الأشخاص.</div>`;
-  return `<div class="pill-select">${DB.contacts.map(c => `<label><input type="checkbox" name="contacts" value="${c._id}" ${selected.includes(c._id) ? 'checked' : ''}><span>${esc(c.code)}${c.name ? ' · ' + esc(c.name) : ''}</span></label>`).join('')}</div>`;
+  if (!DB.contacts.length) return `<div class="psub" style="margin:0">لا يوجد أشخاص بعد. أضفهم من قسم الأشخاص.</div>`;
+  return `<div class="pill-select">${DB.contacts.map(c => `<label><input type="checkbox" name="contacts" value="${c._id}" ${selected.includes(c._id) ? 'checked' : ''}><span>${esc(c.name || c.code)}</span></label>`).join('')}</div>`;
 }
 function opts(list, val) { return list.map(x => `<option ${x === val ? 'selected' : ''}>${esc(x)}</option>`).join(''); }
 
 function oppForm(o = null, presetContact = null) {
   const isNew = !o; o = o || { status: 'جديدة', circle: 'civil', category: 'أخرى', contacts: presetContact ? [presetContact] : [] };
-  sheet(isNew ? 'فرصة جديدة' : 'تعديل الفرصة', `<form id="of">
+  sheet(isNew ? 'فرصة جديدة' : 'تعديل الفرصة', `<form id="of" class="card">
     <label class="f"><span>عنوان مختصر</span><input type="text" name="title" value="${esc(o.title)}" required placeholder="مثال: صيانة أسطول معرض أكتوبر"></label>
     <label class="f"><span>ما الذي سمعته؟ (التفاصيل كما قيلت)</span><textarea name="text" rows="5">${esc(o.text)}</textarea></label>
     <div class="two">
@@ -542,12 +718,12 @@ function oppForm(o = null, presetContact = null) {
       <label class="f"><span>الخطوة التالية</span><input type="text" name="next" value="${esc(o.next)}"></label>
     </div>
     <label class="f"><span>الأشخاص المرتبطون</span>${contactPicker(o.contacts || [])}</label>
-    <div id="workNote" class="note ${o.circle === 'work' ? '' : 'hidden'}" style="margin-bottom:12px">دائرة العمل: سيقترح المستشار تطوير الأداء والسمعة فقط، دون أي كسب شخصي.</div>
-    <div class="row"><button class="btn" name="a" value="1">حفظ وتحليل</button><button class="btn ghost" name="a" value="0">حفظ</button>
+    <div id="workNote" class="note ${o.circle === 'work' ? '' : 'hidden'}" style="margin-bottom:14px">دائرة العمل: سيقترح المستشار تطوير الأداء والسمعة فقط، دون أي كسب شخصي.</div>
+    <div class="row"><button class="btn" name="a" value="1">${ic('zap')} حفظ وتحليل</button><button class="btn ghost" name="a" value="0">حفظ</button>
     ${isNew ? '' : '<button type="button" class="btn danger" id="del">حذف</button>'}</div></form>`, el => {
     const f = $('#of', el);
     f.circle.onchange = () => $('#workNote', el).classList.toggle('hidden', f.circle.value !== 'work');
-    let analyze = false; $$('button[name=a]', f).forEach(b => b.onclick = () => analyze = b.value === '1');
+    let analyze = false; $$('button[name=a]', f).forEach(b => b.onclick = () => { analyze = b.value === '1'; });
     f.onsubmit = async e => {
       e.preventDefault();
       Object.assign(o, { title: f.title.value.trim(), text: f.text.value.trim(), circle: f.circle.value, category: f.category.value, status: f.status.value, value: f.value.value ? Number(f.value.value) : '', follow: f.follow.value, next: f.next.value.trim(), contacts: $$('input[name=contacts]:checked', f).map(x => x.value) });
@@ -560,19 +736,24 @@ function oppForm(o = null, presetContact = null) {
 
 function openOpp(o, autoAnalyze = false) {
   if (!o) return;
-  const ins = DB.insights.filter(i => i.type === 'opportunity' && i.ref === o._id);
-  const last = ins[0];
+  const last = DB.insights.find(i => i.type === 'opportunity' && i.ref === o._id);
+  const people = (o.contacts || []).map(contactById).filter(Boolean);
   sheet(o.title, `
-    <div class="row" style="margin-bottom:10px"><span class="chip">${esc(o.status)}</span>${o.circle === 'work' ? '<span class="chip work">عمل</span>' : '<span class="chip acc">مدني</span>'}<span class="chip">${esc(o.category)}</span>${o.score ? `<span class="score">التقييم ${o.score}/10</span>` : ''}</div>
-    ${o.text ? `<div class="card" style="white-space:pre-wrap;margin-bottom:10px">${esc(o.text)}</div>` : ''}
-    <div class="m sub">${o.value ? `💰 ${money(o.value)} · ` : ''}${o.follow ? `⏰ ${fmtDate(o.follow)} · ` : ''}${(o.contacts || []).map(id => { const c = DB.contacts.find(x => x._id === id); return c ? `👤 ${esc(c.code)}${c.name ? ' ' + esc(c.name) : ''}` : ''; }).join(' · ')}</div>
-    ${o.next ? `<div class="info" style="margin-bottom:10px">➡️ ${esc(o.next)}</div>` : ''}
-    <div class="row"><button class="btn" id="an">${last ? 'إعادة التحليل' : '🧠 حلّل الفرصة'}</button><button class="btn ghost" id="ed">تعديل</button><button class="btn ghost" id="mt">🔗 روابط لهذه الفرصة</button></div>
-    <div id="res" style="margin-top:12px">${last ? insightBlock(last) : ''}</div>`, el => {
+    <div class="card">
+      <div class="tx" style="padding-top:0;cursor:default">${tile(CAT_STYLE[o.category] || CAT_STYLE['أخرى'])}<div class="b"><div class="t">${esc(o.category)}</div><div class="m">${esc(o.status)} · ${o.circle === 'work' ? 'دائرة العمل' : 'مدني'}</div></div>${o.score ? `<div class="v">${o.score}/10</div>` : ''}</div>
+      ${o.text ? `<div style="white-space:pre-wrap;margin:12px 0 4px;color:var(--ink2)">${esc(o.text)}</div>` : ''}
+      ${o.value ? `<div class="fieldrow"><div><small>القيمة المتوقعة</small><b>${money(o.value)}</b></div></div>` : ''}
+      ${o.follow ? `<div class="fieldrow"><div><small>موعد المتابعة</small>${fmtDate(o.follow)}</div></div>` : ''}
+      ${o.next ? `<div class="fieldrow"><div><small>الخطوة التالية</small>${esc(o.next)}</div></div>` : ''}
+    </div>
+    ${people.length ? `<div class="sec" style="margin-top:16px"><h3>الأشخاص</h3></div><div class="listcard">${people.map(contactItem).join('')}</div>` : ''}
+    <div class="row" style="margin-top:16px"><button class="btn" id="an">${ic('zap')} ${last ? 'إعادة التحليل' : 'حلّل الفرصة'}</button><button class="btn ghost" id="ed">${ic('edit')} تعديل</button><button class="btn ghost" id="mt">${ic('link')} روابط</button></div>
+    <div id="res" style="margin-top:14px">${last ? insightBlock(last) : ''}</div>`, el => {
     $('#ed', el).onclick = () => oppForm(o);
+    bindItems(el);
     const run = async () => {
       const res = $('#res', el); const b = $('#an', el); b.disabled = true;
-      res.innerHTML = `<div class="loading"><span class="spin"></span> المستشار يحلل الفرصة… (قد يستغرق 20–40 ثانية)</div>`;
+      res.innerHTML = `<div class="loading"><span class="spin"></span> المستشار يحلل الفرصة… (20–40 ثانية)</div>`;
       try {
         const { text } = await ai('opportunity', { focus: { id: o._id.slice(0, 8), title: o.title, details: o.text, circle: CIRCLES[o.circle], contacts: (o.contacts || []).map(codeOf) } });
         const p = parseScore(text);
@@ -583,7 +764,7 @@ function openOpp(o, autoAnalyze = false) {
         if (o.status === 'جديدة') o.status = 'قيد الدراسة';
         await save('opportunity', o);
         res.innerHTML = insightBlock(i); bindFeedback(res, i);
-        b.textContent = 'إعادة التحليل'; render();
+        b.innerHTML = `${ic('zap')} إعادة التحليل`; render();
       } catch (e) { res.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
       b.disabled = false;
     };
@@ -596,11 +777,11 @@ function openOpp(o, autoAnalyze = false) {
 
 /* ================= النصائح والتقييم ================= */
 function insightBlock(i) {
-  return `<div class="card"><div class="md">${md(i.text)}</div>
-  <div class="fb" data-fb="${i._id}">هل كانت مفيدة؟
+  return `<div class="card"><div class="md">${md(namify(i.text))}</div>
+  <div class="fb">هل كانت مفيدة؟
     <button class="btn sm ${i.rating === 1 ? '' : 'ghost'}" data-r="1">👍 مفيدة</button>
     <button class="btn sm ${i.rating === -1 ? 'danger' : 'ghost'}" data-r="-1">👎 غير مفيدة</button></div>
-  <input type="text" class="fbnote" placeholder="ملاحظة للمستشار (اختياري): مثلًا الأسعار مبالغ فيها" value="${esc(i.note)}" style="margin-top:8px;font-size:14px"></div>`;
+  <input type="text" class="fbnote" placeholder="ملاحظة للمستشار (اختياري): مثلًا الأسعار مبالغ فيها" value="${esc(i.note)}" style="margin-top:10px;font-size:13px"></div>`;
 }
 function bindFeedback(el, i) {
   $$('[data-r]', el).forEach(b => b.onclick = async () => {
@@ -612,7 +793,7 @@ function bindFeedback(el, i) {
 }
 function openInsight(i) {
   if (!i) return;
-  sheet(i.title, insightBlock(i) + `<div class="row" style="margin-top:12px"><button class="btn danger sm" id="dl">حذف</button></div>`, el => {
+  sheet(namify(i.title), insightBlock(i) + `<div class="row" style="margin-top:14px"><button class="btn danger sm" id="dl">حذف</button></div>`, el => {
     bindFeedback(el, i);
     $('#dl', el).onclick = async () => { if (!confirm('حذف هذه النصيحة؟')) return; await removeObj(i); closeSheet(); render(); };
   });
@@ -620,28 +801,29 @@ function openInsight(i) {
 
 /* ================= الأشخاص ================= */
 function nextCode() { const n = DB.contacts.map(c => parseInt((c.code || '').replace(/\D/g, '')) || 0); return 'C-' + String((n.length ? Math.max(...n) : 0) + 1).padStart(3, '0'); }
+function contactItem(c) {
+  const n = DB.opps.filter(o => (o.contacts || []).includes(c._id)).length;
+  const circle = c.circle === 'work' ? 'عمل' : c.circle === 'both' ? 'مدني وعمل' : '';
+  return `<div class="tx" data-con="${c._id}">${avatar(c)}<div class="b"><div class="t">${esc(c.name || c.code)}</div><div class="m">${esc([c.field, circle].filter(Boolean).join(' · ') || 'بدون مجال')}</div></div>${n ? `<div class="v">${n} ${n === 1 ? 'فرصة' : 'فرص'}</div>` : `<div class="v mut">${'★'.repeat(c.trust || 0)}</div>`}</div>`;
+}
 function vContacts(m) {
   const q = S.q.toLowerCase();
-  const list = DB.contacts.filter(c => !q || [c.code, c.name, c.field, c.has, c.needs, c.notes].join(' ').toLowerCase().includes(q));
-  m.innerHTML = `<div class="top"><div><h1>الأشخاص</h1><div class="sub">${DB.contacts.length} شخص · يُرسل للمستشار الكود فقط، لا الاسم ولا الرقم</div></div><button class="btn" id="add">+ شخص</button></div>
-    <input type="search" id="q" placeholder="بحث بالكود أو الاسم أو المجال…" value="${esc(S.q)}" style="margin-bottom:12px">
-    <div class="list">${list.map(c => {
-      const n = DB.opps.filter(o => (o.contacts || []).includes(c._id)).length;
-      return `<div class="card item" data-con="${c._id}"><div class="t">${esc(c.code)}${c.name ? ' · ' + esc(c.name) : ''}</div><div class="m">
-        ${c.circle === 'work' ? '<span class="chip work">عمل</span>' : c.circle === 'both' ? '<span class="chip warn">الاثنين</span>' : '<span class="chip acc">مدني</span>'}
-        ${c.field ? `<span>${esc(c.field)}</span>` : ''}<span>${'★'.repeat(c.trust || 0)}</span>${n ? `<span class="chip">${n} فرصة</span>` : ''}</div>
-        ${c.has ? `<div class="m">✅ عنده: ${esc(c.has.slice(0, 90))}</div>` : ''}${c.needs ? `<div class="m">🔎 يحتاج: ${esc(c.needs.slice(0, 90))}</div>` : ''}</div>`;
-    }).join('') || `<div class="card empty">أضف الأشخاص الذين تتعامل معهم. يكفي كود ومجال وماذا عنده وماذا يحتاج.</div>`}</div>`;
-  $('#add').onclick = () => contactForm();
-  $('#q').oninput = e => { S.q = e.target.value; const p = e.target.selectionStart; vContacts(m); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
+  const list = DB.contacts.filter(c => !q || [c.name, c.field, c.has, c.needs, c.notes, c.phone].join(' ').toLowerCase().includes(q));
+  m.innerHTML = `${header('الأشخاص', `${DB.contacts.length} شخص`)}
+    <div class="row" style="margin:-4px 0 14px"><button class="btn" id="add">${ic('plus')} إضافة شخص</button><button class="btn ghost" id="mtAll">${ic('link')} اربطهم ببعض</button></div>
+    ${searchBox('ابحث بالاسم أو المجال أو ما يحتاجه…')}
+    <div class="listcard">${list.map(contactItem).join('') || `<div class="empty">أضف الأشخاص الذين تتعامل معهم: الاسم والمجال وماذا عنده وماذا يحتاج.</div>`}</div>
+    <p class="psub" style="margin-top:12px">🔒 الأسماء والأرقام تظهر لك فقط ولا تُرسل للمستشار.</p>`;
+  bindHeader(m); bindSearch(m, vContacts);
+  $('#add', m).onclick = () => contactForm();
+  $('#mtAll', m).onclick = () => runAdvisor('match', 'روابط بين الأشخاص');
   bindItems(m);
 }
 function contactForm(c = null) {
   const isNew = !c; c = c || { code: nextCode(), circle: 'civil', trust: 3 };
-  sheet(isNew ? 'شخص جديد' : 'تعديل ' + c.code, `<form id="cf">
+  sheet(isNew ? 'شخص جديد' : 'تعديل ' + (c.name || ''), `<form id="cf" class="card">
+    <label class="f"><span>الاسم</span><input type="text" name="name" value="${esc(c.name)}" required placeholder="مثال: محمد سامي"></label>
     <div class="two">
-      <label class="f"><span>الكود</span><input type="text" name="code" value="${esc(c.code)}" required></label>
-      <label class="f"><span>الاسم (اختياري)</span><input type="text" name="name" value="${esc(c.name)}"></label>
       <label class="f"><span>رقم الهاتف (اختياري)</span><input type="tel" name="phone" value="${esc(c.phone)}" dir="ltr"></label>
       <label class="f"><span>الدائرة</span><select name="circle">${Object.entries(CIRCLES).map(([k, v]) => `<option value="${k}" ${c.circle === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     </div>
@@ -655,8 +837,9 @@ function contactForm(c = null) {
     $$('#tr button', el).forEach(b => b.onclick = () => { trust = Number(b.dataset.v); $$('#tr button', el).forEach(x => x.classList.toggle('on', Number(x.dataset.v) <= trust)); });
     $('#cf', el).onsubmit = async e => {
       e.preventDefault(); const f = e.target;
-      Object.assign(c, { code: f.code.value.trim(), name: f.name.value.trim(), phone: f.phone.value.trim(), circle: f.circle.value, field: f.field.value.trim(), has: f.has.value.trim(), needs: f.needs.value.trim(), trust, notes: f.notes.value.trim() });
-      await save('contact', c); DB.contacts.sort((a, b) => (a.code || '').localeCompare(b.code || '')); closeSheet(); render(); toast('تم الحفظ');
+      Object.assign(c, { name: f.name.value.trim(), phone: f.phone.value.trim(), circle: f.circle.value, field: f.field.value.trim(), has: f.has.value.trim(), needs: f.needs.value.trim(), trust, notes: f.notes.value.trim() });
+      if (!c.code) c.code = nextCode();
+      await save('contact', c); sortContacts(); closeSheet(); render(); toast('تم الحفظ');
     };
     $('#del', el) && ($('#del', el).onclick = async () => { if (!confirm('حذف هذا الشخص؟')) return; await removeObj(c); closeSheet(); render(); });
   });
@@ -664,42 +847,66 @@ function contactForm(c = null) {
 function openContact(c) {
   if (!c) return;
   const ops = DB.opps.filter(o => (o.contacts || []).includes(c._id));
-  sheet(c.code + (c.name ? ' · ' + c.name : ''), `
-    <div class="row" style="margin-bottom:10px">${c.circle === 'work' ? '<span class="chip work">عمل</span>' : c.circle === 'both' ? '<span class="chip warn">الاثنين</span>' : '<span class="chip acc">مدني</span>'}<span>${'★'.repeat(c.trust || 0)}</span>
-    ${c.phone ? `<a class="btn sm soft" href="tel:${esc(c.phone)}">📞 اتصال</a><a class="btn sm soft" href="https://wa.me/${esc(c.phone.replace(/\D/g, '').replace(/^0/, '20'))}" target="_blank">واتساب</a>` : ''}</div>
-    ${c.field ? `<p><b>المجال:</b> ${esc(c.field)}</p>` : ''}
-    ${c.has ? `<p><b>عنده:</b> ${esc(c.has)}</p>` : ''}${c.needs ? `<p><b>يحتاج:</b> ${esc(c.needs)}</p>` : ''}${c.notes ? `<p><b>ملاحظات:</b> ${esc(c.notes)}</p>` : ''}
-    ${c.circle !== 'civil' ? `<div class="note" style="margin-bottom:10px">هذا الشخص في دائرة العمل: لا يُقترح معه أي كسب شخصي.</div>` : ''}
-    <div class="row"><button class="btn" id="mt">🔗 ابحث عن روابط لهذا الشخص</button><button class="btn ghost" id="ed">تعديل</button><button class="btn ghost" id="ao">+ فرصة منه</button></div>
-    <h2>الفرص المرتبطة (${ops.length})</h2><div class="list">${ops.map(oppItem).join('') || '<div class="empty">لا توجد</div>'}</div>`, el => {
+  const wa = c.phone ? c.phone.replace(/\D/g, '').replace(/^0/, '20') : '';
+  sheet('', `
+    <div class="prof">${avatar(c, true)}<h2>${esc(c.name || c.code)}</h2><div class="since">${esc(c.field || '')}${c.created ? ` · أُضيف ${fmtDate(c.created)}` : ''}</div>
+      <div style="margin-top:6px;color:var(--yel)">${'★'.repeat(c.trust || 0)}<span style="color:#D5DCEA">${'★'.repeat(5 - (c.trust || 0))}</span></div></div>
+    ${c.phone ? `<div class="acts" style="margin-top:14px"><a class="act pri" href="tel:${esc(c.phone)}" style="text-decoration:none">${ic('phone')}اتصال</a><a class="act" href="https://wa.me/${esc(wa)}" target="_blank" style="text-decoration:none">${ic('chat')}واتساب</a></div>` : ''}
+    <div class="card" style="margin-top:14px">
+      <div class="fieldrow"><div><small>الاسم</small>${esc(c.name || '')}</div><a class="link" id="ed">تعديل</a></div>
+      ${c.phone ? `<div class="fieldrow"><div><small>الهاتف</small><span dir="ltr">${esc(c.phone)}</span></div></div>` : ''}
+      <div class="fieldrow"><div><small>الدائرة</small>${CIRCLES[c.circle] || 'مدني'}</div></div>
+      ${c.has ? `<div class="fieldrow"><div><small>عنده</small>${esc(c.has)}</div></div>` : ''}
+      ${c.needs ? `<div class="fieldrow"><div><small>يحتاج</small>${esc(c.needs)}</div></div>` : ''}
+      ${c.notes ? `<div class="fieldrow"><div><small>ملاحظات</small>${esc(c.notes)}</div></div>` : ''}
+    </div>
+    ${c.circle !== 'civil' ? `<div class="note" style="margin-top:12px">هذا الشخص في دائرة العمل: لا يُقترح معه أي كسب شخصي.</div>` : ''}
+    <div class="row" style="margin-top:14px"><button class="btn" id="mt">${ic('link')} ابحث عن روابط له</button><button class="btn ghost" id="ao">${ic('plus')} فرصة منه</button></div>
+    <div class="sec"><h3>الفرص المرتبطة</h3><span class="chip acc">${ops.length}</span></div>
+    <div class="listcard">${ops.map(oppItem).join('') || '<div class="empty">لا توجد</div>'}</div>`, el => {
     $('#ed', el).onclick = () => contactForm(c);
     $('#ao', el).onclick = () => oppForm(null, c._id);
-    $('#mt', el).onclick = () => runAdvisor('match', 'روابط: ' + c.code, { focus: { contact: c.code } });
+    $('#mt', el).onclick = () => runAdvisor('match', 'روابط: ' + (c.name || c.code), { focus: { contact: c.code } });
     bindItems(el);
   });
 }
 
 /* ================= المهارات ================= */
+const CUBE = `<svg class="cube" viewBox="0 0 160 150"><circle cx="80" cy="75" r="66" fill="none" stroke="#D9E2F2" stroke-dasharray="3 5"/><circle cx="80" cy="75" r="50" fill="#F2F6FD"/>
+  <polygon points="80,38 112,56 80,74 48,56" fill="#3DBE6B"/><polygon points="48,56 80,74 80,112 48,94" fill="#2F6BFF"/><polygon points="112,56 80,74 80,112 112,94" fill="#F7853B"/>
+  <circle cx="30" cy="40" r="5" fill="#E3EAF7"/><circle cx="132" cy="112" r="6" fill="#E3EAF7"/><circle cx="128" cy="36" r="4" fill="#E3EAF7"/></svg>`;
+function gaugeSvg(pct) {
+  return `<svg viewBox="0 0 240 130"><path d="M20 120 A100 100 0 0 1 220 120" fill="none" stroke="#E9EDF5" stroke-width="10" stroke-linecap="round"/>
+    <path d="M20 120 A100 100 0 0 1 220 120" fill="none" stroke="#2F6BFF" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.max(0.1, pct)} 100"/></svg>`;
+}
+function skillItem(s) {
+  return `<div class="tx" data-skill="${s._id}">${tile(SKILL_STYLE[s.category] || SKILL_STYLE['أخرى'])}<div class="b"><div class="t">${esc(s.name)}</div><div class="m">${lvlBar(s.level || 0)} ${LEVELS[s.level || 0] || ''} · ${s.tests?.length ? 'مختبرة' : esc(s.status)}</div></div><div class="v">${s.level || 0}/5</div></div>`;
+}
 function vSkills(m) {
+  const mine = DB.skills.filter(s => s.status !== 'مقترحة');
+  const avg = mine.length ? mine.reduce((a, s) => a + (s.level || 0), 0) / mine.length : 0;
+  const tested = DB.skills.filter(s => s.tests?.length).length;
   let list = DB.skills;
   if (S.skillFilter !== 'all') list = list.filter(s => s.status === S.skillFilter);
-  m.innerHTML = `<div class="top"><div><h1>المهارات</h1><div class="sub">سجّل مهاراتك ومستواك، واختبر نفسك ليصبح التحليل أدق</div></div>
-    <div class="row"><button class="btn soft" id="sg">✨ اقترح عليّ</button><button class="btn" id="add">+ مهارة</button></div></div>
-    <div class="seg" style="margin-bottom:12px">${[['all','الكل'],...SKILL_STATUS.map(s => [s, s])].map(f => `<button data-f="${f[0]}" class="${S.skillFilter === f[0] ? 'on' : ''}">${f[1]}</button>`).join('')}</div>
-    <div class="list">${list.map(s => `<div class="card item" data-skill="${s._id}"><div class="t">${esc(s.name)}</div><div class="m">
-      ${lvlBar(s.level || 0)} <span>${LEVELS[s.level || 0] || 'غير محدد'}</span>
-      ${s.target ? `<span>الهدف: ${LEVELS[s.target]}</span>` : ''}
-      <span class="chip ${s.status === 'مقترحة' ? 'warn' : s.status === 'أتعلمها' ? 'acc' : 'good'}">${esc(s.status)}</span>
-      <span class="chip">${s.tests?.length ? '📝 مختبرة' : 'تقدير ذاتي'}</span></div>
-      ${s.course ? `<div class="m">📚 ${esc(s.course)}</div>` : ''}</div>`).join('') || `<div class="card empty">أضف مهاراتك الحالية، أو اضغط "اقترح عليّ" ليقترح المستشار مهارات تزيد دخلك.</div>`}</div>`;
-  $('#add').onclick = () => skillForm();
-  $('#sg').onclick = suggestSkills;
-  $$('[data-f]').forEach(b => b.onclick = () => { S.skillFilter = b.dataset.f; vSkills(m); });
+  m.innerHTML = `${header('المهارات', 'سجّل مستواك واختبر نفسك ليصبح التحليل أدق')}
+    <div class="card" style="padding-top:20px">
+      <div class="gauge">${gaugeSvg(avg / 5 * 100)}<div class="gv"><b>${avg ? avg.toFixed(1) : '—'}</b><span>متوسط المستوى من 5</span></div></div>
+      ${CUBE}
+      <div class="bignum"><b>${String(tested).padStart(2, '0')}</b><span>مهارات مختبرة من ${DB.skills.length}</span></div>
+      <button class="btn wide" id="sg" style="margin-top:16px">${ic('zap')} اقترح عليّ مهارات وكورسات</button>
+    </div>
+    <div class="sec"><h3>مهاراتي</h3><a id="add">+ إضافة</a></div>
+    <div class="tabs">${[['all', 'الكل'], ...SKILL_STATUS.map(s => [s, s])].map(f => `<button data-f="${f[0]}" class="${S.skillFilter === f[0] ? 'on' : ''}">${f[1]}</button>`).join('')}</div>
+    <div class="listcard">${list.map(skillItem).join('') || `<div class="empty">أضف مهاراتك الحالية، أو اضغط "اقترح عليّ".</div>`}</div>`;
+  bindHeader(m);
+  $('#add', m).onclick = () => skillForm();
+  $('#sg', m).onclick = suggestSkills;
+  $$('[data-f]', m).forEach(b => b.onclick = () => { S.skillFilter = b.dataset.f; vSkills(m); });
   bindItems(m);
 }
 function skillForm(s = null) {
   const isNew = !s; s = s || { level: 2, target: 4, status: 'أتقنها', category: 'فنية' };
-  sheet(isNew ? 'مهارة جديدة' : 'تعديل المهارة', `<form id="sf">
+  sheet(isNew ? 'مهارة جديدة' : 'تعديل المهارة', `<form id="sf" class="card">
     <label class="f"><span>اسم المهارة</span><input type="text" name="name" value="${esc(s.name)}" required placeholder="مثال: تشخيص أعطال كهرباء السيارات"></label>
     <div class="two">
       <label class="f"><span>التصنيف</span><select name="category">${opts(SKILL_CATS, s.category)}</select></label>
@@ -720,15 +927,23 @@ function skillForm(s = null) {
 }
 function openSkill(s) {
   if (!s) return;
-  sheet(s.name, `
-    <div class="row" style="margin-bottom:8px">${lvlBar(s.level || 0)} <b>${LEVELS[s.level || 0]}</b> <span class="sub" style="margin:0">(${s.level || 0}/5)</span> ${s.target ? `<span class="chip">الهدف ${LEVELS[s.target]}</span>` : ''}<span class="chip">${esc(s.status)}</span></div>
-    ${s.why ? `<p><b>لماذا:</b> ${esc(s.why)}</p>` : ''}${s.income_link ? `<p><b>علاقتها بالدخل:</b> ${esc(s.income_link)}</p>` : ''}
-    ${s.course ? `<p><b>المصدر:</b> ${esc(s.course)} ${s.duration ? '· ' + esc(s.duration) : ''}</p>` : ''}
-    ${s.how_to_test ? `<p><b>اختبار عملي مقترح:</b> ${esc(s.how_to_test)}</p>` : ''}
-    ${s.notes ? `<p><b>ملاحظات:</b> ${esc(s.notes)}</p>` : ''}
-    <div class="row"><button class="btn" id="tst">📝 اختبرني الآن</button><button class="btn ghost" id="ed">تعديل / تسجيل مستواي</button></div>
-    <h2>سجل الاختبارات</h2>
-    <div class="list">${(s.tests || []).slice().reverse().map(t => `<div class="card"><div class="t">${fmtDate(t.date)} · المستوى ${t.level}/5 · الأسئلة ${t.mcq}/${t.total}</div><div class="sub" style="margin:4px 0 0">${esc(t.summary || '')}</div></div>`).join('') || '<div class="empty">لم تُختبر بعد</div>'}</div>`, el => {
+  const st = SKILL_STYLE[s.category] || SKILL_STYLE['أخرى'];
+  sheet('', `
+    <div class="pimg">${ic(st[0])}</div>
+    <h2 class="ptl">${esc(s.name)}</h2>
+    <div class="poff">المستوى: ${LEVELS[s.level || 0] || 'غير محدد'} (${s.level || 0}/5)${s.target ? ` · الهدف: ${LEVELS[s.target]}` : ''} ${s.tests?.length ? '· مختبرة ✓' : '· تقدير ذاتي'}</div>
+    <h3 style="margin:0 0 6px;font-size:16px">التفاصيل</h3>
+    <div class="pdet">
+      ${s.why ? `<div><b>لماذا:</b> ${esc(s.why)}</div>` : ''}${s.income_link ? `<div><b>علاقتها بالدخل:</b> ${esc(s.income_link)}</div>` : ''}
+      ${s.course ? `<div><b>المصدر:</b> ${esc(s.course)} ${s.duration ? '· ' + esc(s.duration) : ''}</div>` : ''}
+      ${s.how_to_test ? `<div><b>اختبار عملي مقترح:</b> ${esc(s.how_to_test)}</div>` : ''}
+      ${s.notes ? `<div><b>ملاحظات:</b> ${esc(s.notes)}</div>` : ''}
+      ${!s.why && !s.course && !s.notes ? '<div>لا توجد تفاصيل بعد. اختبر نفسك لتعرف مستواك الحقيقي.</div>' : ''}
+    </div>
+    <button class="btn wide" id="tst" style="margin-top:22px">${ic('award')} اختبرني الآن</button>
+    <button class="btn ghost wide" id="ed" style="margin-top:10px">تعديل / تسجيل مستواي</button>
+    <div class="sec"><h3>سجل الاختبارات</h3></div>
+    <div class="listcard">${(s.tests || []).slice().reverse().map(t => `<div class="tx" style="cursor:default">${tile(['award', 'c-grn'])}<div class="b"><div class="t">${LEVELS[t.level]} · ${t.level}/5</div><div class="m">${fmtDate(t.date)} · الأسئلة ${t.mcq}/${t.total}</div></div></div>`).join('') || '<div class="empty">لم تُختبر بعد</div>'}</div>`, el => {
     $('#ed', el).onclick = () => skillForm(s);
     $('#tst', el).onclick = () => runTest(s);
   });
@@ -737,13 +952,13 @@ async function runTest(s) {
   sheet('اختبار: ' + s.name, `<div class="loading"><span class="spin"></span> يجهّز المستشار اختبارًا مناسبًا لمستواك… (20–40 ثانية)</div>`);
   let t;
   try { t = (await ai('test_gen', { focus: { name: s.name, category: s.category, claimed_level: s.level } })).data; }
-  catch (e) { $('#sheet .bd').innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
-  if (!t?.questions?.length) { $('#sheet .bd').innerHTML = `<div class="note">لم يصل اختبار صالح. حاول مرة أخرى.</div>`; return; }
-  const bd = $('#sheet .bd');
+  catch (e) { const bd = $('#sheet .bd'); if (bd) bd.innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+  const bd = $('#sheet .bd'); if (!bd) return;
+  if (!t?.questions?.length) { bd.innerHTML = `<div class="note">لم يصل اختبار صالح. حاول مرة أخرى.</div>`; return; }
   bd.innerHTML = `<div class="info" style="margin-bottom:12px">أجب بصدق ودون بحث، فالهدف معرفة مستواك الحقيقي.</div><form id="tf">
-    ${t.questions.map((q, i) => `<div class="q"><div class="qt">${i + 1}. ${esc(q.q)}</div>${q.options.map((op, j) => `<label><input type="radio" name="q${i}" value="${j}" required><span>${esc(op)}</span></label>`).join('')}<div class="ex sub hidden" style="margin:6px 0 0"></div></div>`).join('')}
+    ${t.questions.map((q, i) => `<div class="q"><div class="qt">${i + 1}. ${esc(q.q)}</div>${q.options.map((op, j) => `<label><input type="radio" name="q${i}" value="${j}" required><span>${esc(op)}</span></label>`).join('')}<div class="ex psub hidden" style="margin:6px 0 0"></div></div>`).join('')}
     <div class="q"><div class="qt">🛠️ مهمة عملية</div><p>${esc(t.practical)}</p><textarea name="prac" rows="6" required placeholder="اكتب إجابتك هنا…"></textarea></div>
-    <button class="btn" style="width:100%">تسليم الاختبار</button></form><div id="gr"></div>`;
+    <button class="btn wide">تسليم الاختبار</button></form><div id="gr" style="margin-top:14px"></div>`;
   $('#tf', bd).onsubmit = async e => {
     e.preventDefault(); const f = e.target; const btn = $('button', f); btn.disabled = true;
     let ok = 0; const wrong = [];
@@ -773,22 +988,19 @@ async function runTest(s) {
 async function suggestSkills() {
   sheet('مهارات وكورسات مقترحة', `<div class="loading"><span class="spin"></span> يدرس المستشار ملفك وفرصك… (20–40 ثانية)</div>`);
   let d;
-  try { d = (await ai('skills_suggest')).data; } catch (e) { $('#sheet .bd').innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+  try { d = (await ai('skills_suggest')).data; } catch (e) { const bd = $('#sheet .bd'); if (bd) bd.innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
   const bd = $('#sheet .bd'); if (!bd || !d) return;
   const i = { type: 'skills', title: 'اقتراح مهارات وكورسات', text: `${d.summary}\n\n${(d.items || []).map(x => `### ${x.name} (${x.priority})\n- لماذا: ${x.why}\n- الدخل: ${x.income_link}\n- المصدر: ${x.course} · ${x.duration}\n- اختبر نفسك: ${x.how_to_test}`).join('\n\n')}`, rating: 0 };
   await save('insight', i);
-  bd.innerHTML = `<div class="info" style="margin-bottom:12px">${esc(d.summary)}</div><div class="list">${(d.items || []).map((x, k) => `<div class="card">
-    <div class="t">${esc(x.name)} <span class="chip ${x.priority === 'عالية' ? 'warn' : ''}">${esc(x.priority)}</span> <span class="chip">${esc(x.category)}</span></div>
-    <p style="margin:6px 0"><b>لماذا:</b> ${esc(x.why)}</p><p style="margin:6px 0"><b>💰 الدخل:</b> ${esc(x.income_link)}</p>
-    <p style="margin:6px 0"><b>📚 المصدر:</b> ${esc(x.course)} · ${esc(x.duration)}</p><p style="margin:6px 0"><b>📝 اختبر نفسك:</b> ${esc(x.how_to_test)}</p>
-    <button class="btn sm soft" data-add="${k}">+ أضف لمهاراتي</button></div>`).join('')}</div>
-    <div id="fbw" style="margin-top:12px"></div>`;
-  $('#fbw', bd).innerHTML = `<div class="fb">هل كانت الاقتراحات مفيدة؟ <button class="btn sm ghost" data-r="1">👍</button><button class="btn sm ghost" data-r="-1">👎</button></div>`;
-  bindFeedback($('#fbw', bd), i);
+  bd.innerHTML = `<div class="info" style="margin-bottom:14px">${esc(d.summary)}</div>${(d.items || []).map((x, k) => `<div class="card" style="margin-bottom:12px">
+    <div class="tx" style="padding-top:0;border:0;cursor:default">${tile(SKILL_STYLE[x.category] || SKILL_STYLE['أخرى'])}<div class="b"><div class="t" style="white-space:normal">${esc(x.name)}</div><div class="m">${esc(x.category)} · ${esc(x.duration)}</div></div><span class="chip ${x.priority === 'عالية' ? 'yel' : 'acc'}">${esc(x.priority)}</span></div>
+    <div class="pdet"><div><b>لماذا:</b> ${esc(x.why)}</div><div><b>الدخل:</b> ${esc(x.income_link)}</div><div><b>المصدر:</b> ${esc(x.course)}</div><div><b>اختبر نفسك:</b> ${esc(x.how_to_test)}</div></div>
+    <button class="btn sm soft" data-add="${k}" style="margin-top:10px">+ أضف لمهاراتي</button></div>`).join('')}
+    <div class="fb">هل كانت الاقتراحات مفيدة؟ <button class="btn sm ghost" data-r="1">👍</button><button class="btn sm ghost" data-r="-1">👎</button></div>`;
+  bindFeedback(bd, i);
   $$('[data-add]', bd).forEach(b => b.onclick = async () => {
     const x = d.items[Number(b.dataset.add)];
-    const exist = DB.skills.find(s => s.name === x.name);
-    if (exist) return toast('موجودة بالفعل');
+    if (DB.skills.find(s => s.name === x.name)) return toast('موجودة بالفعل');
     await save('skill', { name: x.name, category: SKILL_CATS.includes(x.category) ? x.category : 'أخرى', status: 'مقترحة', level: 1, target: 3, course: x.course, duration: x.duration, why: x.why, income_link: x.income_link, how_to_test: x.how_to_test });
     b.textContent = '✓ أُضيفت'; b.disabled = true; render();
   });
@@ -796,25 +1008,26 @@ async function suggestSkills() {
 
 /* ================= المستشار ================= */
 function vAdvisor(m) {
-  m.innerHTML = `<h1>المستشار</h1><div class="sub">يحلل كل بياناتك معًا ويتعلم من تقييمك لنصائحه</div>
+  m.innerHTML = `${header('المستشار', 'يحلل كل بياناتك معًا ويتعلم من تقييمك')}
     <div class="tools">
-      <button class="card tool" data-run="plan"><div class="e">📈</div><b>خطة زيادة الدخل</b><small>خطة 90 يومًا من مواردك الفعلية</small></button>
-      <button class="card tool" data-run="match"><div class="e">🔗</div><b>اربط الأشخاص ببعض</b><small>من يحتاج من؟ وأين عمولتك؟</small></button>
-      <button class="card tool" data-run="skills"><div class="e">🎯</div><b>اقترح مهارات وكورسات</b><small>ماذا أذاكر لأزيد دخلي؟</small></button>
+      <button class="card tool pri" data-run="plan">${tile(['trend', ''])}<b>خطة زيادة الدخل</b><small>خطة 90 يومًا من مواردك</small></button>
+      <button class="card tool" data-run="match">${tile(INS_STYLE.match)}<b>اربط الأشخاص</b><small>من يحتاج من؟ وأين عمولتك؟</small></button>
+      <button class="card tool" data-run="skills">${tile(INS_STYLE.skills)}<b>مهارات وكورسات</b><small>ماذا أذاكر لأزيد دخلي؟</small></button>
+      <button class="card tool" data-run="new">${tile(INS_STYLE.opportunity)}<b>حلّل فرصة</b><small>سجّل ما سمعته الآن</small></button>
     </div>
-    <h2>💬 اسأل المستشار</h2>
+    <div class="sec"><h3>اسأل المستشار</h3></div>
     <div class="card"><textarea id="ask" placeholder="مثال: عندي 200 ألف جنيه، أشتغل بيهم في تجارة العربيات ولا أطور مركز الصيانة؟"></textarea>
-      <div class="row" style="margin-top:8px"><button class="btn" id="go">اسأل</button></div></div>
-    <h2>📚 سجل النصائح (${DB.insights.length})</h2>
-    <div class="sub">قيّم كل نصيحة بـ 👍 أو 👎 حتى تتحسن الاقتراحات القادمة.</div>
-    <div class="list">${DB.insights.map(insItem).join('') || `<div class="card empty">لا يوجد بعد</div>`}</div>`;
+      <button class="btn wide" id="goAsk" style="margin-top:10px">${ic('chat')} اسأل</button></div>
+    <div class="sec"><h3>سجل النصائح</h3><span class="chip acc">${DB.insights.length}</span></div>
+    <div class="listcard">${DB.insights.map(insItem).join('') || `<div class="empty">لا يوجد بعد</div>`}</div>`;
+  bindHeader(m); bindItems(m);
   $$('[data-run]', m).forEach(b => b.onclick = () => {
     const k = b.dataset.run;
     if (k === 'skills') return suggestSkills();
+    if (k === 'new') return quickCapture();
     runAdvisor(k, k === 'plan' ? 'خطة زيادة الدخل (90 يومًا)' : 'روابط بين الأشخاص');
   });
-  $('#go', m).onclick = () => { const q = $('#ask', m).value.trim(); if (!q) return toast('اكتب سؤالك'); runAdvisor('ask', 'سؤال: ' + q.slice(0, 60), { question: q }); };
-  bindItems(m);
+  $('#goAsk', m).onclick = () => { const q = $('#ask', m).value.trim(); if (!q) return toast('اكتب سؤالك'); runAdvisor('ask', 'سؤال: ' + q.slice(0, 60), { question: q }); };
 }
 async function runAdvisor(mode, title, extra = {}) {
   if (mode === 'match' && DB.contacts.length < 2 && !extra.focus) return toast('أضف شخصين على الأقل أولًا');
@@ -834,7 +1047,10 @@ function vMe(m) {
   const F = (k, l, t = 'text', ph = '') => t === 'area'
     ? `<label class="f"><span>${l}</span><textarea name="${k}" rows="3" placeholder="${ph}">${esc(p[k])}</textarea></label>`
     : `<label class="f"><span>${l}</span><input type="text" name="${k}" value="${esc(p[k])}" placeholder="${ph}"></label>`;
-  m.innerHTML = `<h1>ملفي</h1><div class="sub">كلما كان ملفك أدق، كانت النصائح أدق</div>
+  const me = { name: p.name || 'أنا' };
+  m.innerHTML = `<div class="hdr"><button class="ib back" data-go="home">${ic('back')} رجوع</button><span></span></div>
+    <div class="prof">${avatar(me, true)}<h2>${esc(p.name || '')}</h2><div class="since">${DB.opps.length} فرصة · ${DB.contacts.length} شخص · ${DB.skills.length} مهارة</div></div>
+    <div class="sec"><h3>ملفي</h3><span class="psub" style="margin:0">كلما كان أدق، كانت النصائح أدق</span></div>
     <form class="card" id="pf">
       ${F('name', 'الاسم')}
       ${F('roles', 'العمل الحالي', 'area')}
@@ -842,19 +1058,21 @@ function vMe(m) {
       ${F('experience', 'خبراتي', 'area')}
       ${F('studies', 'دراستي وشهاداتي', 'area')}
       ${F('assets', 'ما أملكه من أصول (ورشة، مكان، معدات، سيارات…)', 'area')}
-      <div class="two">${F('time_per_week', 'الوقت المتاح أسبوعيًا', 'text', 'مثال: 10 ساعات')}${F('capital', 'رأس المال المتاح للاستثمار', 'text', 'مثال: 100–200 ألف ج.م')}</div>
+      <div class="two">${F('time_per_week', 'الوقت المتاح أسبوعيًا', 'text', 'مثال: 10 ساعات')}${F('capital', 'رأس المال المتاح', 'text', 'مثال: 100–200 ألف ج.م')}</div>
       <div class="two">${F('income_goal', 'هدف الدخل الإضافي شهريًا', 'text', 'مثال: 30 ألف ج.م')}${F('languages', 'اللغات')}</div>
       ${F('interests', 'مجالات تهمني', 'area')}
       ${F('constraints', 'قيود وحدود لا أتجاوزها', 'area')}
-      <button class="btn">حفظ الملف</button>
+      <button class="btn wide">حفظ الملف</button>
     </form>
-    <h2>⚙️ الإعدادات</h2>
-    <div class="card list">
-      <div class="row" id="bioRow"></div>
-      <div class="row"><button class="btn ghost" id="ex">⬇️ نسخة احتياطية (JSON)</button><label class="btn ghost">⬆️ استيراد نسخة<input type="file" id="im" accept=".json" hidden></label></div>
-      <div class="row"><button class="btn ghost" id="lk">🔒 قفل الآن</button>${DEMO ? '<button class="btn danger" id="clr">مسح بيانات التجربة</button>' : '<button class="btn danger" id="lo">تسجيل خروج</button>'}</div>
-      <div class="sub">البيانات مشفّرة بـ AES-256 على جهازك قبل رفعها. ما يُرسل للمستشار: ملفك، المهارات، الفرص، وأكواد الأشخاص فقط، بدون أسماء أو أرقام.</div>
-    </div>`;
+    <div class="sec"><h3>الإعدادات</h3></div>
+    <div class="card">
+      <div class="fieldrow" id="bioRow"><div><small>Face ID / Touch ID</small>…</div></div>
+      <div class="fieldrow"><div><small>نسخة احتياطية</small>ملف JSON غير مشفّر</div><div class="row"><button class="btn sm ghost" id="ex">تصدير</button><label class="btn sm ghost">استيراد<input type="file" id="im" accept=".json" hidden></label></div></div>
+      <div class="fieldrow"><div><small>الأمان</small>قفل التطبيق الآن</div><button class="btn sm ghost" id="lk">قفل</button></div>
+      <div class="fieldrow"><div><small>الحساب</small>${DEMO ? 'وضع التجربة' : 'تسجيل الخروج من هذا الجهاز'}</div>${DEMO ? '<button class="btn sm danger" id="clr">مسح</button>' : '<button class="btn sm danger" id="lo">خروج</button>'}</div>
+    </div>
+    <p class="psub" style="margin-top:12px">🔒 البيانات مشفّرة بـ AES-256 على جهازك قبل رفعها. يُرسل للمستشار: ملفك والمهارات والفرص فقط، أما أسماء الأشخاص وأرقامهم فلا تُرسل.</p>`;
+  $$('[data-go]', m).forEach(b => b.onclick = () => go(b.dataset.go));
   $('#pf', m).onsubmit = async e => {
     e.preventDefault(); const f = e.target;
     ['name','roles','businesses','experience','studies','assets','time_per_week','capital','income_goal','languages','interests','constraints'].forEach(k => DB.profile[k] = f[k].value.trim());
@@ -862,9 +1080,9 @@ function vMe(m) {
   };
   (async () => {
     const row = $('#bioRow', m); if (!row) return;
-    if (!(await bioAvailable())) { row.innerHTML = `<span class="sub" style="margin:0">Face ID غير متاح على هذا المتصفح</span>`; return; }
+    if (!(await bioAvailable())) { row.innerHTML = `<div><small>Face ID / Touch ID</small>غير متاح على هذا المتصفح</div>`; return; }
     const on = !!localStorage.getItem(bioKey());
-    row.innerHTML = `<span>Face ID / Touch ID: <b>${on ? 'مفعّل' : 'غير مفعّل'}</b></span><button class="btn sm ${on ? 'danger' : ''}" id="bio">${on ? 'إيقاف' : 'تفعيل'}</button>`;
+    row.innerHTML = `<div><small>Face ID / Touch ID</small>${on ? 'مفعّل' : 'غير مفعّل'}</div><button class="btn sm ${on ? 'danger' : ''}" id="bio">${on ? 'إيقاف' : 'تفعيل'}</button>`;
     $('#bio', row).onclick = async () => {
       if (on) localStorage.removeItem(bioKey());
       else { try { await bioRegister(); toast('تم التفعيل'); } catch { toast('لم يتم التفعيل'); } }
@@ -890,7 +1108,7 @@ function vMe(m) {
       for (const o of d.opportunities || []) await put('opportunity', { ...o, contacts: (o.contacts || []).map(id => idMap[id] || id) });
       for (const i of d.insights || []) await put('insight', { ...i, ref: idMap[i.ref] || i.ref });
       if (d.profile) { const { id, ...pr } = d.profile; Object.assign(DB.profile, pr); await save('profile', DB.profile); }
-      await loadAll(); render(); toast('تم الاستيراد');
+      await loadAll(); sortContacts(); render(); toast('تم الاستيراد');
     } catch { toast('ملف غير صالح'); }
   };
   $('#lk', m).onclick = () => { if (localStorage.getItem(bioKey())) screenLock(); else { idbDel('key:' + USER.id); KEY = null; screenPass(); } };
@@ -900,12 +1118,11 @@ function vMe(m) {
 
 /* ================= تشغيل ================= */
 document.addEventListener('visibilitychange', () => {
-  // قفل تلقائي بعد 5 دقائق في الخلفية إذا كان Face ID مفعلًا
   if (document.hidden) window._hiddenAt = Date.now();
   else if (window._hiddenAt && Date.now() - window._hiddenAt > 5 * 60 * 1000 && KEY && localStorage.getItem(bioKey())) screenLock();
 });
 if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
-boot().catch(e => { root.innerHTML = `<div class="center-screen"><div class="card auth"><p>حدث خطأ: ${esc(e.message)}</p><button class="btn" onclick="location.reload()">إعادة المحاولة</button></div></div>`; });
+boot().catch(e => { root.innerHTML = errorScreen('حدث خطأ: ' + e.message); });
 </script>
 </body>
 </html>
