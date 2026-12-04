@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '2.4.0';
+const VERSION = '2.4.1';
 const VAPID = 'BHoNoI_RrbslDVDfjYhWf5hN3SE3pOkYhbJlqiJeNv4Z_dE-Rk3l5E3XuoV4lGGm50bY35I2CZIjwt-a7d1kPe0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';

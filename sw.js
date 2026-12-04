@@ -1,4 +1,4 @@
-const CACHE = 'fleet-v2.4.0';
+const CACHE = 'fleet-v2.4.1';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-180.png', 'icon-512.png'];
 const CDN = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js'];
 self.addEventListener('install', e => {
@@ -38,7 +38,7 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: 'حسابات المركبات', body: e.data ? e.data.text() : '' }; }
   const jobs = [self.registration.showNotification(d.title || 'حسابات المركبات', {
-    body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || undefined, lang: 'ar', dir: 'rtl', data: { url: d.url || './' }
+    body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || undefined, renotify: !!d.tag, silent: false, vibrate: [200, 100, 200], requireInteraction: false, lang: 'ar', dir: 'rtl', data: { url: d.url || './' }
   })];
   if (typeof d.badge === 'number' && self.navigator.setAppBadge) jobs.push((d.badge ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge()).catch(() => {}));
   e.waitUntil(Promise.all(jobs));
