@@ -212,6 +212,15 @@ nav.tabs .fab.on::after{display:none}
 .rep .note{font-size:9pt;color:#666;margin-top:12px}
 #pdfStage{position:fixed;left:-12000px;top:0;width:794px;padding:44px 40px;background:#fff;color:#111;font-size:15px;direction:rtl;font-family:-apple-system,"SF Arabic","Segoe UI",Tahoma,sans-serif}
 #pdfStage table{font-size:13px} #pdfStage .p-head h1{font-size:24px} #pdfStage h2{font-size:17px} #pdfStage .kv b{font-size:17px} #pdfStage .meta,#pdfStage .note{font-size:12px}
+.bell{position:relative;border:0;background:#fff;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;color:var(--ink);box-shadow:var(--shadow);flex:none}
+.bell svg{width:22px;height:22px}
+.bell-n{position:absolute;top:-4px;left:-4px;background:var(--exp);color:#fff;font-size:11px;font-weight:800;border-radius:10px;min-width:20px;height:20px;padding:0 5px;display:grid;place-items:center;border:2px solid var(--bg)}
+.notif{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.notif:last-child{border-bottom:0}
+.notif.unread .nt{font-weight:800}
+.notif.unread::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--brand);margin-top:8px;flex:none}
+.notif .nb{color:var(--muted);font-size:13px;margin-top:2px}
+.notif .nd{color:var(--muted);font-size:11px;margin-top:4px}
 </style>
 </head>
 <body>
@@ -254,10 +263,16 @@ nav.tabs .fab.on::after{display:none}
   <header class="top">
     <h1 id="title">الرئيسية</h1>
     <span class="sync" id="syncBadge">متصل</span>
+    <button class="bell" id="bellBtn" aria-label="الإشعارات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="bell-n hidden" id="bellCount"></span></button>
   </header>
   <main>
     <!-- HOME -->
     <section id="v-home">
+      <div class="card hidden" id="pushCard" style="display:flex;align-items:center;gap:12px">
+        <span class="ic-tile" style="background:var(--brand-soft)">🔔</span>
+        <div style="flex:1"><b>فعّل الإشعارات</b><br><small class="muted" id="pushCardTxt">علشان يوصلك أي جديد حتى والتطبيق مقفول</small></div>
+        <button class="btn sm" id="pushCardBtn">تفعيل</button>
+      </div>
       <div id="homeHero"></div>
       <div id="custodyAlert"></div>
       <div class="sec-head"><b id="recentTitle">آخر الحركات</b><button class="linkbtn" id="seeAll">عرض الكل</button></div>
@@ -383,6 +398,8 @@ nav.tabs .fab.on::after{display:none}
       <div class="card">
         <div class="switch"><span>القفل بالبصمة / Face ID</span><input type="checkbox" id="bioToggle"></div>
         <p class="muted" id="bioNote" style="margin:0"></p>
+        <div class="switch"><span>🔔 الإشعارات على الجهاز ده<br><small class="muted" id="pushState"></small></span><button class="btn sm" id="pushBtn">تفعيل</button></div>
+        <button class="btn sec hidden" id="pushTestBtn">إرسال إشعار تجريبي</button>
         <button class="btn sec" id="chPassBtn">تغيير كلمة المرور</button>
         <button class="btn sec" id="syncNowBtn">مزامنة الآن</button>
       </div>

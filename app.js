@@ -1,5 +1,6 @@
 /* حسابات المركبات — PWA */
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
+const VAPID = 'BHoNoI_RrbslDVDfjYhWf5hN3SE3pOkYhbJlqiJeNv4Z_dE-Rk3l5E3XuoV4lGGm50bY35I2CZIjwt-a7d1kPe0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
 const DOMAIN = 'fleet.app';
@@ -245,7 +246,6 @@ function renderCustodyAlert() {
   const open = seeAll ? openCustodies() : [];
   const late = open.filter(c => daysSince(c.given_at) >= alertDays);
   const nb = (seeAll ? late.length : 0) + (can.approve() ? pendingRows.length : 0);
-  try { if (navigator.setAppBadge) { nb ? navigator.setAppBadge(nb) : navigator.clearAppBadge(); } } catch {}
   let html = '';
   for (const c of myCustodies()) {
     html += `<div class="card" style="border:2px solid var(--warn)"><b>💼 عهدتك — متبقي معاك ${money(c.remaining)} ج</b>
@@ -390,7 +390,7 @@ let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
   if (me && ls.get('bio', null) && hiddenAt && Date.now() - hiddenAt > 60000) { sessionStorage.removeItem('unlocked'); showLock(); return; }
-  if (me) { flush(); }
+  if (me) { flush(); loadUnread(); }
 });
 
 /* ---------- app start ---------- */
@@ -404,7 +404,7 @@ async function boot() {
 }
 // draw instantly from what's saved on the device
 function prepApp() {
-  applyPerms(); renderCats(); renderVehicles(); updateBadge(); updatePayFrom(); renderCustodyAlert();
+  applyPerms(); renderCats(); renderVehicles(); updateBadge(); updatePayFrom(); renderCustodyAlert(); paintBell();
 }
 // then refresh everything from the server in parallel (one round trip instead of five in a row)
 let refreshing = null;
@@ -419,7 +419,7 @@ function refreshAll() {
       const ue = u.error;
       if (ue && (ue.status === 401 || ue.status === 403 || /session/i.test(ue.message))) { sessionExpired(); return false; }
       if (me && !me.active) { alert('هذا الحساب موقوف'); logout(); return false; }
-      prepApp();
+      prepApp(); loadUnread(); renderPushUI();
       return true;
     } catch (e) { console.warn(e); return true; }
   })().finally(() => { refreshing = null; });
@@ -457,6 +457,84 @@ function applyPerms() {
   $('.tabs [data-v="list"]').lastChild.textContent = can.viewAll() ? 'الحركات' : 'حركاتي';
 }
 
+/* ---------- notifications: bell, list, icon badge, push ---------- */
+let unreadN = ls.get('unread', 0);
+function paintBell() {
+  const b = $('#bellCount'); b.textContent = unreadN > 99 ? '99+' : unreadN; b.classList.toggle('hidden', !unreadN);
+  try { if (navigator.setAppBadge) unreadN ? navigator.setAppBadge(unreadN) : navigator.clearAppBadge(); } catch {}
+}
+async function loadUnread() {
+  if (!navigator.onLine || !me) return paintBell();
+  const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null);
+  if (typeof count === 'number') { unreadN = count; ls.set('unread', count); }
+  paintBell();
+}
+const KIND_ICON = { pending: '⏳', new: '🆕', approved: '✅', rejected: '❌', deleted: '🗑️', edited: '✏️', custody: '💼' };
+async function openNotifs() {
+  const s = sheet(`<h3>🔔 الإشعارات</h3><div id="nList"><p class="muted">جارٍ التحميل…</p></div><button class="btn sec" id="nX">إغلاق</button>`);
+  $('#nX', s).onclick = closeSheet;
+  const { data, error } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(60);
+  if (error) { $('#nList', s).innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  $('#nList', s).innerHTML = (data || []).length ? data.map(n => `<div class="notif ${n.read_at ? '' : 'unread'}" data-tx="${n.tx_id || ''}" data-kind="${n.kind || ''}">
+      <span class="ic-tile" style="width:40px;height:40px;font-size:18px;background:var(--bg)">${KIND_ICON[n.kind] || '🔔'}</span>
+      <div style="flex:1;min-width:0"><div class="nt">${esc(n.title.replace(/^\S+\s/, ''))}</div><div class="nb">${esc(n.body || '')}</div><div class="nd">${fmtDT(n.created_at)}</div></div></div>`).join('')
+    : '<div class="empty">مفيش إشعارات لسه</div>';
+  $$('.notif', s).forEach(el => el.onclick = async () => {
+    const id = el.dataset.tx, k = el.dataset.kind; closeSheet();
+    if (k === 'pending' && can.approve()) return go('list');
+    if (k === 'custody') return go(can.treasury() || can.custody() ? 'cash' : 'home');
+    if (id) { const { data: t } = await sb.from('transactions').select('*').eq('id', id).maybeSingle(); if (t) { if (can.editTx(t)) editTx(t); else openViewer(t); return; } }
+    go('list');
+  });
+  if ((data || []).some(n => !n.read_at)) {
+    await sb.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null);
+    unreadN = 0; ls.set('unread', 0); paintBell();
+  }
+}
+$('#bellBtn').onclick = openNotifs;
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'open-notifs') openNotifs(); });
+
+const b64ToBytes = b => { const p = '='.repeat((4 - b.length % 4) % 4); const r = atob((b + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function pushState() {
+  if (!pushSupported()) return { ok: false, why: isIOS() && !isStandalone() ? 'ثبّت التطبيق على الشاشة الرئيسية الأول (من Safari ← مشاركة ← إضافة إلى الشاشة الرئيسية)، وبعدين فعّل من جوه التطبيق' : 'الجهاز أو المتصفح ده مش بيدعم الإشعارات' };
+  if (Notification.permission === 'denied') return { ok: false, denied: true, why: 'الإشعارات مقفولة للتطبيق ده من إعدادات الموبايل' };
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  return { ok: !!sub && Notification.permission === 'granted', sub };
+}
+async function enablePush() {
+  try {
+    if (!pushSupported()) { toast((await pushState()).why); return; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('لازم تسمح بالإشعارات علشان توصلك'); return renderPushUI(); }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID) });
+    const j = sub.toJSON();
+    const { error } = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_id: me.id }, { onConflict: 'endpoint' });
+    if (error) throw error;
+    toast('تم تفعيل الإشعارات ✓');
+  } catch (e) { toast('تعذّر التفعيل: ' + e.message); }
+  renderPushUI();
+}
+async function renderPushUI() {
+  const st = await pushState().catch(() => ({ ok: false }));
+  // keep the server copy of this device's subscription fresh (it can change)
+  if (st.ok && st.sub && me) { const j = st.sub.toJSON(); sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_id: me.id }, { onConflict: 'endpoint' }).then(() => {}); }
+  $('#pushCard').classList.toggle('hidden', st.ok || ls.get('pushCardHidden', false));
+  if (!st.ok && st.why) $('#pushCardTxt').textContent = st.why;
+  $('#pushCardBtn').classList.toggle('hidden', !!st.why && !pushSupported());
+  $('#pushState').textContent = st.ok ? 'مفعّلة ✓' : (st.why || 'مش مفعّلة');
+  $('#pushBtn').textContent = st.ok ? 'إعادة التفعيل' : 'تفعيل';
+  $('#pushBtn').disabled = !pushSupported() || !!st.denied;
+  $('#pushTestBtn').classList.toggle('hidden', !st.ok);
+}
+$('#pushCardBtn').onclick = enablePush;
+$('#pushBtn').onclick = enablePush;
+$('#pushTestBtn').onclick = async () => { const r = await callNotify({ action: 'push_test' }); toast(r.error || (r.sent ? 'اتبعت — بص على الإشعارات' : 'ماوصلش — جرّب "إعادة التفعيل"')); };
+if (/[?&]notifs=1/.test(location.search)) setTimeout(() => me && openNotifs(), 1500);
+
 /* ---------- home hero ---------- */
 function renderHomeHero() {
   const box = $('#homeHero');
@@ -488,7 +566,7 @@ function go(v, noFetch) {
 $$('.tabs button').forEach(b => b.onclick = () => go(b.dataset.v));
 function refreshCurrent() {
   if (!me || $('#app').classList.contains('hidden')) return;
-  if (view === 'home') { renderHomeHero(); loadRecent(); loadCustodies().then(() => { renderCustodyAlert(); }); }
+  if (view === 'home') { loadUnread(); renderHomeHero(); loadRecent(); loadCustodies().then(() => { renderCustodyAlert(); }); }
   if (view === 'add') loadCustodies().then(() => updatePayFrom());
   if (view !== 'list') loadApprovals();
   if (view === 'cash') loadCash();
@@ -683,7 +761,6 @@ async function loadApprovals() {
   const { data } = await sb.from('transactions').select('*').eq('deleted', false).eq('status', 'pending').order('created_at').limit(200);
   pendingRows = data || [];
   const b = $('#pendBadge'); b.textContent = pendingRows.length; b.classList.toggle('hidden', !pendingRows.length);
-  try { if (navigator.setAppBadge && pendingRows.length) navigator.setAppBadge(pendingRows.length); } catch {}
   renderCustodyAlert();
   const tp = $('#tPendRow'); if (tp) { tp.classList.toggle('hidden', !pendingRows.length); $('#tPend').textContent = `${pendingRows.length} — ${money(pendingRows.reduce((s, r) => s + (r.kind === 'expense' ? +r.amount : 0), 0))} ج`; tp.onclick = () => go('list'); }
   const box = $('#approvals');
