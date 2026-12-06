@@ -1,4 +1,4 @@
-const CACHE = 'fleet-v2.4.1';
+const CACHE = 'fleet-v2.5.0';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-180.png', 'icon-512.png'];
 const CDN = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js'];
 self.addEventListener('install', e => {

@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '2.4.1';
+const VERSION = '2.5.0';
 const VAPID = 'BHoNoI_RrbslDVDfjYhWf5hN3SE3pOkYhbJlqiJeNv4Z_dE-Rk3l5E3XuoV4lGGm50bY35I2CZIjwt-a7d1kPe0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
@@ -252,12 +252,9 @@ function renderCustodyAlert() {
       <div class="kpis" style="margin-top:10px"><div class="kpi"><small>استلمت</small><b>${money(c.amount)}</b></div><div class="kpi"><small>صرفت (معتمد)</small><b class="amt expense">${money(c.spent)}</b></div><div class="kpi"><small>بانتظار الموافقة</small><b style="color:var(--warn)">${money(c.pending)}</b></div></div>
       <div class="muted" style="margin-top:6px">من ${fmtDT(c.given_at)}${c.note ? ' • ' + esc(c.note) : ''}</div></div>`;
   }
-  if (can.approve() && pendingRows.length) html += `<div class="alert" id="pendAlert" style="cursor:pointer"><b>⏳ ${pendingRows.length} حركة بانتظار موافقتك</b>اضغط للمراجعة</div>`;
-  if (open.length) {
-    const total = open.reduce((s, c) => s + +c.remaining, 0);
-    html += `<div class="alert ${late.length ? 'red' : ''}" id="alertBox" style="cursor:pointer">
-      <b>${late.length ? '⚠️ عهد متأخرة لم تُسوَّ' : '💼 عهد مفتوحة'}: ${open.length} — متبقي ${money(total)} ج</b>
-      ${open.map(c => `${esc(c.holder)}: ${money(c.remaining)} ج — منذ ${daysSince(c.given_at)} يوم${daysSince(c.given_at) >= alertDays ? ' ⚠️' : ''}`).join('<br>')}</div>`;
+  if (late.length) {
+    html += `<div class="alert red" id="alertBox" style="cursor:pointer"><b>⚠️ عهد متأخرة لم تُسوَّ (${late.length})</b>
+      ${late.map(c => `${esc(c.holder)}: متبقي ${money(c.remaining)} ج — منذ ${daysSince(c.given_at)} يوم`).join('<br>')}</div>`;
   }
   box.innerHTML = html;
   if ($('#alertBox')) $('#alertBox').onclick = () => go(can.treasury() || can.custody() ? 'cash' : 'home');
@@ -536,15 +533,107 @@ $('#pushTestBtn').onclick = async () => { const r = await callNotify({ action: '
 if (/[?&]notifs=1/.test(location.search)) setTimeout(() => me && openNotifs(), 1500);
 
 /* ---------- home hero ---------- */
+/* ---------- home page ---------- */
+const isEntryUser = () => !(can.approve() || can.treasury() || can.custody() || can.viewAll());
+let hstats = ls.get('hstats', null);
+async function loadHomeStats() {
+  if (!navigator.onLine || !can.viewAll()) return hstats;
+  const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1), d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const { data, error } = await sb.from('transactions').select('kind,category,amount,occurred_at').eq('deleted', false).eq('status', 'approved').eq('kind', 'expense').gte('occurred_at', m0.toISOString()).limit(10000);
+  if (error) return hstats;
+  let month = 0, today = 0; const byCat = {};
+  data.filter(r => r.kind === 'expense').forEach(r => { const a = +r.amount; month += a; if (new Date(r.occurred_at) >= d0) today += a; byCat[r.category || '—'] = (byCat[r.category || '—'] || 0) + a; });
+  hstats = { month, today, cats: Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 5), at: Date.now() };
+  ls.set('hstats', hstats); return hstats;
+}
 function renderHomeHero() {
-  const box = $('#homeHero');
+  const box = $('#homeHero'), h = hstats, c = ls.get('cash', null);
   if (can.treasury()) {
-    const c = ls.get('cash', null);
     box.innerHTML = `<div class="home-hero" id="heroCard"><small>رصيد الخزنة</small><div class="big">${c ? money(c.cash) : '—'} <small style="font-size:16px">ج</small></div>
-      <div class="mini"><div><small>مصروفات الشهر</small><b>${c ? money(c.mExp) : '—'}</b></div><div><small>مع الأفراد</small><b>${c ? money(c.custody_out) : '—'}</b></div><div><small>وارد الشهر</small><b>${c ? money(c.mInc) : '—'}</b></div></div></div>`;
+      <div class="mini"><div><small>مصروف النهارده</small><b>${h ? money(h.today) : '—'}</b></div><div><small>مصروفات الشهر</small><b>${c ? money(c.mExp) : '—'}</b></div><div><small>مع الأفراد</small><b>${c ? money(c.custody_out) : '—'}</b></div></div></div>`;
     $('#heroCard').onclick = () => go('cash');
     if (!c || Date.now() - new Date(c.at).getTime() > 60000) loadCashData().then(renderHomeHero).catch(() => {});
+  } else if (can.viewAll()) {
+    box.innerHTML = `<div class="home-hero" id="heroCard"><small>مصروف النهارده</small><div class="big">${h ? money(h.today) : '—'} <small style="font-size:16px">ج</small></div>
+      <div class="mini"><div><small>مصروفات الشهر</small><b>${h ? money(h.month) : '—'}</b></div></div></div>`;
+    $('#heroCard').onclick = () => go('list');
   } else box.innerHTML = '';
+}
+function renderTopCats() {
+  const box = $('#topCats'), h = hstats;
+  if (!can.viewAll() || !h || !h.cats.length) { box.innerHTML = ''; return; }
+  const max = h.cats[0][1] || 1;
+  box.innerHTML = `<div class="sec-head"><b>أكبر البنود الشهر ده</b></div><div class="card">${h.cats.map(([n, v]) => `<div class="cat-row" data-cat="${esc(n)}" style="cursor:pointer">
+    <span class="ic-tile" style="${catStyle(n)};width:40px;height:40px;font-size:18px">${catIcon(n)}</span>
+    <div class="cb"><div class="top"><span>${esc(n)}</span><span>${money(v)}</span></div><div class="trk"><i style="width:${Math.max(4, v / max * 100)}%"></i></div></div>
+    <span class="pc">${h.month ? Math.round(v / h.month * 100) : 0}%</span></div>`).join('')}</div>`;
+  $$('[data-cat]', box).forEach(el => el.onclick = () => { go('list'); $('#fCat').value = el.dataset.cat; loadList(); });
+}
+function renderCustodyStrip() {
+  const box = $('#custodyStrip');
+  if (!(can.treasury() || can.custody())) { box.innerHTML = ''; return; }
+  const open = openCustodies().sort((a, b) => new Date(a.given_at) - new Date(b.given_at));
+  if (!open.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="sec-head"><b>مين معاه عهدة</b><button class="linkbtn" id="stripAll">الكل</button></div><div class="card" style="padding:14px 12px"><div class="strip">${open.map(c => {
+    const late = daysSince(c.given_at) >= alertDays;
+    return `<div class="p" data-cid="${c.id}"><div class="av ${late ? 'late' : ''}">${initials(c.holder)}</div><div class="nm">${esc(String(c.holder).split(/[\s—-]+/)[0])}</div><div class="am ${late ? 'late' : ''}">${money(c.remaining)}</div></div>`;
+  }).join('')}</div></div>`;
+  $('#stripAll').onclick = () => go('cash');
+  $$('[data-cid]', box).forEach(el => el.onclick = () => custodySheet(custodies.find(c => c.id === el.dataset.cid)));
+}
+function renderQuickActions() {
+  const box = $('#quickActions');
+  if (isEntryUser()) { box.classList.add('hidden'); return; }
+  const acts = [['add', '➕', 'مصروف', '#EAF1FF', true]];
+  if (can.custody()) acts.push(['custody', '💼', 'صرف عهدة', '#FFF5DF', true]);
+  if (can.approve()) acts.push(['approve', '✅', 'الموافقات', '#E7F7EF', true]);
+  if (can.totals()) acts.push(['report', '🖨️', 'تقرير الشهر', '#F1ECFF', true]);
+  box.innerHTML = acts.map(([k, i, l, bg]) => `<button data-qa="${k}"><span class="qi" style="background:${bg}">${i}</span>${l}${k === 'approve' && pendingRows.length ? `<span class="qn">${pendingRows.length}</span>` : ''}</button>`).join('');
+  box.style.gridTemplateColumns = `repeat(${acts.length},1fr)`;
+  box.classList.remove('hidden');
+  $$('[data-qa]', box).forEach(b => b.onclick = async () => {
+    const k = b.dataset.qa;
+    if (k === 'add') go('add');
+    if (k === 'custody') $('#addCustodyBtn').click();
+    if (k === 'approve') go('list');
+    if (k === 'report') { setPeriod('this'); $('#fStatus').value = 'approved'; ['#fText', '#fVeh'].forEach(x => $(x).value = ''); $('#fCat').value = ''; $('#fUser').value = ''; $('#fKind').value = ''; go('list', true); await loadList(); outChooser(printList); }
+  });
+}
+function renderHomeApprovals() {
+  const box = $('#homeApprovals');
+  if (!can.approve() || !pendingRows.length) { box.innerHTML = ''; return; }
+  renderApprovalCard(box, pendingRows.slice(0, 3), pendingRows.length);
+}
+function setPeriod(p, from, to) {
+  period = p;
+  $$('#periodSeg button').forEach(x => x.classList.toggle('on', x.dataset.p === p));
+  $('#customRange').classList.toggle('hidden', p !== 'custom');
+  if (from) $('#dFrom').value = toDateInput(from);
+  if (to) $('#dTo').value = toDateInput(to);
+}
+function homeSearch() {
+  const v = $('#homeSearch').value.trim(); if (!v) return;
+  const isPlate = /\d/.test(v) && (vehicles.some(x => vehKey(x).includes(vehKey(v))) || /^[؀-ۿ\s]{1,8}\d+$|^\d+$/.test(v));
+  $('#fVeh').value = isPlate ? v : ''; $('#fText').value = isPlate ? '' : v;
+  $('#fCat').value = ''; $('#fKind').value = '';
+  setPeriod('custom', new Date(Date.now() - 365 * 86400000), new Date());
+  if (can.viewAll() || can.approve()) $('#fStatus').value = 'all';
+  $('#homeSearch').value = ''; $('#homeSearch').blur();
+  go('list');
+}
+$('#homeSearch').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); homeSearch(); } });
+$('#homeSearch').addEventListener('search', homeSearch);
+$('#bigAdd').onclick = () => go('add');
+function renderHome() {
+  const entry = isEntryUser();
+  $('#bigAdd').classList.toggle('hidden', !entry);
+  $('#homeSearchBox').classList.toggle('hidden', !can.list() || (entry && !P('view_own_approved')));
+  renderHomeHero(); renderQuickActions(); renderHomeApprovals(); renderCustodyStrip(); renderTopCats();
+}
+async function refreshHome() {
+  renderHome();
+  await Promise.all([loadHomeStats(), loadCustodies(), can.approve() ? loadApprovals() : null].filter(Boolean)).catch(() => {});
+  renderHome(); renderCustodyAlert();
 }
 $('#seeAll').onclick = () => go('list');
 $('#goList').onclick = () => go('list');
@@ -566,7 +655,7 @@ function go(v, noFetch) {
 $$('.tabs button').forEach(b => b.onclick = () => go(b.dataset.v));
 function refreshCurrent() {
   if (!me || $('#app').classList.contains('hidden')) return;
-  if (view === 'home') { loadUnread(); renderHomeHero(); loadRecent(); loadCustodies().then(() => { renderCustodyAlert(); }); }
+  if (view === 'home') { loadUnread(); loadRecent(); refreshHome(); }
   if (view === 'add') loadCustodies().then(() => updatePayFrom());
   if (view !== 'list') loadApprovals();
   if (view === 'cash') loadCash();
@@ -764,21 +853,27 @@ async function loadApprovals() {
   renderCustodyAlert();
   const tp = $('#tPendRow'); if (tp) { tp.classList.toggle('hidden', !pendingRows.length); $('#tPend').textContent = `${pendingRows.length} — ${money(pendingRows.reduce((s, r) => s + (r.kind === 'expense' ? +r.amount : 0), 0))} ج`; tp.onclick = () => go('list'); }
   const box = $('#approvals');
-  if (!pendingRows.length) { box.innerHTML = ''; return; }
+  if (!pendingRows.length) { box.innerHTML = ''; } else renderApprovalCard(box, pendingRows, pendingRows.length);
+  if (view === 'home') { renderHomeApprovals(); renderQuickActions(); }
+}
+function renderApprovalCard(box, rows, total) {
   const tot = pendingRows.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0);
+  const partial = rows.length < total;
   box.innerHTML = `<div class="card" style="border:2px solid var(--warn)">
-    <div class="row" style="justify-content:space-between"><b>⏳ بانتظار موافقتك (${pendingRows.length}) — ${money(tot)} ج</b>
-    ${pendingRows.length > 1 ? '<button class="btn sm" id="apAll" style="flex:none;background:var(--inc)">موافقة على الكل</button>' : ''}</div>
-    ${pendingRows.map(r => txRow(r) + (r.receipt_path ? `<img class="rc-thumb hidden" data-rc="${r.id}" alt="الفاتورة">` : '<div class="muted" style="font-size:12px;margin:-4px 0 6px">بدون فاتورة</div>') + `<div class="apv" data-id="${r.id}"><button class="ok">✓ موافقة</button><button class="no">✗ رفض</button></div>`).join('')}</div>`;
+    <div class="row" style="justify-content:space-between"><b>⏳ بانتظار موافقتك (${total}) — ${money(tot)} ج</b>
+    ${partial ? `<button class="linkbtn" data-ap-all style="flex:none">عرض الكل ›</button>` : rows.length > 1 ? '<button class="btn sm" data-ap-every style="flex:none;background:var(--inc)">موافقة على الكل</button>' : ''}</div>
+    ${rows.map(r => txRow(r) + (r.receipt_path ? `<img class="rc-thumb hidden" data-rc="${r.id}" alt="الفاتورة">` : '<div class="muted" style="font-size:12px;margin:-4px 0 6px">بدون فاتورة</div>') + `<div class="apv" data-id="${r.id}"><button class="ok">✓ موافقة</button><button class="no">✗ رفض</button></div>`).join('')}</div>`;
   const rejectOne = id => { const why = prompt('سبب الرفض (اختياري):', ''); if (why !== null) setStatus([id], 'rejected', why); };
-  attachThumbs(box, pendingRows).then(() => $$('[data-rcopen]', box).forEach(b => b.onclick = () => { const r = pendingRows.find(x => x.id === b.dataset.rcopen); openViewer(r, { ok: () => setStatus([r.id], 'approved'), no: () => rejectOne(r.id) }); }));
-  $$('[data-rc]', box).forEach(img => img.onclick = () => { const r = pendingRows.find(x => x.id === img.dataset.rc); openViewer(r, { ok: () => setStatus([r.id], 'approved'), no: () => rejectOne(r.id) }); });
+  const view1 = r => openViewer(r, { ok: () => setStatus([r.id], 'approved'), no: () => rejectOne(r.id) });
+  attachThumbs(box, rows).then(() => $$('[data-rcopen]', box).forEach(b => b.onclick = () => view1(rows.find(x => x.id === b.dataset.rcopen))));
+  $$('[data-rc]', box).forEach(img => img.onclick = () => view1(rows.find(x => x.id === img.dataset.rc)));
   $$('.apv', box).forEach(el => {
     $('.ok', el).onclick = () => setStatus([el.dataset.id], 'approved');
-    $('.no', el).onclick = () => { const why = prompt('سبب الرفض (اختياري):', '') ; if (why === null) return; setStatus([el.dataset.id], 'rejected', why); };
+    $('.no', el).onclick = () => rejectOne(el.dataset.id);
   });
-  $$('.tx', box).forEach(el => el.onclick = () => editTx(pendingRows.find(x => x.id === el.dataset.id)));
-  if ($('#apAll')) $('#apAll').onclick = () => { if (confirm(`موافقة على ${pendingRows.length} حركة؟`)) setStatus(pendingRows.map(r => r.id), 'approved'); };
+  $$('.tx', box).forEach(el => el.onclick = () => editTx(rows.find(x => x.id === el.dataset.id)));
+  const all = $('[data-ap-all]', box); if (all) all.onclick = () => go('list');
+  const every = $('[data-ap-every]', box); if (every) every.onclick = () => { if (confirm(`موافقة على ${rows.length} حركة؟`)) setStatus(rows.map(r => r.id), 'approved'); };
 }
 async function setStatus(ids, status, reason) {
   if (!navigator.onLine) return toast('يحتاج اتصال بالإنترنت');
