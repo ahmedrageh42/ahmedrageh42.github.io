@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '2.5.0';
+const VERSION = '2.6.0';
 const VAPID = 'BHoNoI_RrbslDVDfjYhWf5hN3SE3pOkYhbJlqiJeNv4Z_dE-Rk3l5E3XuoV4lGGm50bY35I2CZIjwt-a7d1kPe0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
@@ -55,6 +55,7 @@ let custodies = ls.get('custodies', []);
 let alertDays = ls.get('alertDays', 3);
 let kind = 'expense', cat = null, customWhen = false;
 let period = 'this';
+let selMode = false, statusDefault = 'approved'; const selIds = new Set();
 const P = f => !!(me && me.active !== false && (me.is_admin || (me.perms || {})[f]));
 const can = {
   admin: () => !!me?.is_admin,
@@ -445,6 +446,7 @@ function applyPerms() {
   $('#chartBox').classList.toggle('hidden', !can.treasury());
   $('#addCustodyBtn').classList.toggle('hidden', !can.custody());
   $('#fUser').classList.toggle('hidden', !can.viewAll());
+  statusDefault = can.pendingOnly() ? 'all' : 'approved';
   if (can.pendingOnly()) { $('#fStatus').value = 'all'; $('#fStatus').classList.add('hidden'); } else $('#fStatus').classList.remove('hidden');
   if (me) people[me.id] = me.full_name || me.username;
   $('#exportBtn').classList.toggle('hidden', !can.totals());
@@ -760,7 +762,7 @@ function bindRows(box, list) {
   $$('.tx', box).forEach(el => el.onclick = () => {
     const t = list.find(x => x.id === el.dataset.id); if (!t) return;
     if (t._p) return editPending(t);
-    if (can.editTx(t)) editTx(t); else if (t.receipt_path) openViewer(t); else toast('ليس لديك صلاحية التعديل');
+    txDetails(t);
   });
 }
 
@@ -822,7 +824,14 @@ async function loadList() {
   if (can.pendingOnly()) all = all.filter(r => r.status !== 'approved');
   if (fv) all = all.filter(r => vehKey(r.vehicle).includes(fv));
   if (ft) all = all.filter(r => `${r.note || ''} ${r.category || ''} ${people[r.created_by] || ''} ${r.custody_id ? custodyName(r.custody_id) : ''}`.toLowerCase().includes(ft));
+  // extra filters (8)
+  const frc = $('#fRc').value, fmin = parseAmount($('#fMin').value), fmax = parseAmount($('#fMax').value);
+  if (frc === 'no') all = all.filter(r => !r.receipt_path && !r.receipt_local && !r.receipt_removed_at);
+  if (frc === 'yes') all = all.filter(r => r.receipt_path || r.receipt_local || r.receipt_removed_at);
+  if (fmin) all = all.filter(r => +r.amount >= fmin);
+  if (fmax) all = all.filter(r => +r.amount <= fmax);
   lastRows = all;
+  selIds.forEach(id => { if (!all.some(r => r.id === id)) selIds.delete(id); });
   const ok = all.filter(r => r.status === 'approved');
   const inc = ok.filter(r => r.kind === 'income').reduce((s, r) => s + +r.amount, 0);
   const exp = ok.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0);
@@ -830,14 +839,202 @@ async function loadList() {
   $('#kNet').textContent = money(inc - exp); $('#kNet').className = 'amt ' + (inc - exp >= 0 ? 'income' : 'expense');
   const np = all.filter(r => r.status !== 'approved').length;
   $('#kNote').textContent = (fv ? `🚗 ${normVeh($('#fVeh').value)}: صرف ${money(exp)} ج في الفترة — ` : '') + `${all.length} حركة` + (np ? ` — الإجماليات للمعتمدة فقط (${np} غير معتمدة)` : '');
-  const groups = {};
-  all.forEach(r => { const k = toDateInput(new Date(r.occurred_at)); (groups[k] = groups[k] || []).push(r); });
-  const box = $('#txList');
-  box.innerHTML = all.length ? Object.keys(groups).map(k => {
-    const g = groups[k]; const dExp = g.filter(r => r.kind === 'expense' && r.status === 'approved').reduce((s, r) => s + +r.amount, 0);
-    return `<div class="day"><span>${fmtDate(g[0].occurred_at)}</span><span>${dExp ? 'منصرف ' + money(dExp) : ''}</span></div><div class="card" style="padding:0 14px">${g.map(txRow).join('')}</div>`;
-  }).join('') : '<div class="card empty">لا توجد نتائج</div>';
-  bindRows(box, all);
+  renderChips(); renderSaved();
+  renderListBody();
+}
+/* ---- list rendering: sort (2) + group (1,3) ---- */
+const SORTS = { new: (a, b) => new Date(b.occurred_at) - new Date(a.occurred_at), old: (a, b) => new Date(a.occurred_at) - new Date(b.occurred_at), big: (a, b) => b.amount - a.amount, small: (a, b) => a.amount - b.amount };
+function dayLabel(d) {
+  const x = new Date(d), t = new Date(); t.setHours(0, 0, 0, 0); x.setHours(0, 0, 0, 0);
+  const diff = Math.round((t - x) / 86400000);
+  if (diff === 0) return 'النهارده';
+  if (diff === 1) return 'امبارح';
+  return fmtDate(d);
+}
+const openGroups = new Set();
+function grpKey(r, g) { return g === 'category' ? (r.category || '—') : g === 'vehicle' ? (r.vehicle ? normVeh(r.vehicle) : 'بدون رقم عربية') : g === 'user' ? (people[r.created_by] || '—') : ''; }
+function sums(rows) {
+  const ok = rows.filter(r => r.status === 'approved' || r._p || r.status === 'pending');
+  return { exp: ok.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0), inc: ok.filter(r => r.kind === 'income').reduce((s, r) => s + +r.amount, 0) };
+}
+function rowHtml(t) {
+  let h = txRow(t);
+  if (selMode) h = h.replace('<div class="ic"', `<div class="ck">${selIds.has(t.id) ? '✓' : ''}</div><div class="ic"`).replace('class="tx ', `class="tx ${selIds.has(t.id) ? 'sel ' : ''}`);
+  else if (can.approve() && t.status === 'pending' && !t._p) h = `<div class="swipe-wrap" data-sw="${t.id}"><div class="sw-bg"><span>✓ موافقة</span><span>رفض ✗</span></div>${h}</div>`;
+  return h;
+}
+function renderListBody() {
+  const box = $('#txList'), all = lastRows.slice().sort(SORTS[$('#fSort').value] || SORTS.new), g = $('#fGroup').value;
+  if (!all.length) { box.innerHTML = '<div class="card empty">لا توجد نتائج</div>'; return; }
+  if (g === 'none') box.innerHTML = `<div class="card" style="padding:0 14px;margin-top:12px">${all.map(rowHtml).join('')}</div>`;
+  else if (g === 'day') {
+    const groups = new Map();
+    all.forEach(r => { const k = toDateInput(new Date(r.occurred_at)); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    let keys = [...groups.keys()]; if ($('#fSort').value !== 'old') keys.sort().reverse(); else keys.sort();
+    box.innerHTML = keys.map(k => {
+      const rs = groups.get(k), s = sums(rs);
+      return `<div class="day"><span>${dayLabel(rs[0].occurred_at)}${rs.length > 1 ? ' • ' + rs.length + ' حركات' : ''}</span><span>${s.exp ? 'منصرف ' + money(s.exp) : ''}${s.inc ? (s.exp ? ' • ' : '') + 'وارد ' + money(s.inc) : ''}</span></div><div class="card" style="padding:0 14px">${rs.map(rowHtml).join('')}</div>`;
+    }).join('');
+  } else {
+    const groups = new Map();
+    all.forEach(r => { const k = grpKey(r, g); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    const tot = sums(all).exp || 1;
+    const list = [...groups.entries()].map(([k, rs]) => ({ k, rs, ...sums(rs) })).sort((a, b) => (b.exp + b.inc) - (a.exp + a.inc));
+    const icon = k => g === 'category' ? `<div class="ic-tile" style="${catStyle(k)}">${catIcon(k)}</div>` : `<div class="ic-tile" style="background:var(--brand-soft);color:var(--brand);font-weight:800">${g === 'vehicle' ? '🚗' : initials(k)}</div>`;
+    box.innerHTML = `<div class="card" style="padding:0 14px;margin-top:12px">${list.map(x => `<div class="grp" data-g="${esc(x.k)}">${icon(x.k)}
+      <div class="mid"><b>${esc(x.k)}</b><small>${x.rs.length} حركة${x.exp ? ' • ' + Math.round(x.exp / tot * 100) + '% من المصروف' : ''} ${openGroups.has(g + x.k) ? '▴' : '▾'}</small></div>
+      <div class="amt">${x.exp ? '<span class="expense">−' + money(x.exp) + '</span>' : ''}${x.inc ? '<div class="income">+' + money(x.inc) + '</div>' : ''}</div></div>
+      ${openGroups.has(g + x.k) ? `<div class="grp-body">${x.rs.map(rowHtml).join('')}</div>` : ''}`).join('')}</div>`;
+    $$('.grp', box).forEach(el => el.onclick = () => { const id = g + el.dataset.g; openGroups.has(id) ? openGroups.delete(id) : openGroups.add(id); renderListBody(); });
+  }
+  bindListRows(box);
+}
+function bindListRows(box) {
+  $$('.tx', box).forEach(el => el.onclick = () => {
+    if (el.dataset.swiped) { delete el.dataset.swiped; return; }
+    const t = lastRows.find(x => x.id === el.dataset.id); if (!t) return;
+    if (selMode) { selIds.has(t.id) ? selIds.delete(t.id) : selIds.add(t.id); renderListBody(); updateSelBar(); return; }
+    if (t._p) return editPending(t);
+    txDetails(t);
+  });
+  $$('[data-sw]', box).forEach(bindSwipe);
+}
+/* ---- swipe to approve / reject (6) ---- */
+function bindSwipe(w) {
+  const row = $('.tx', w), bg = $('.sw-bg', w);
+  let x0 = 0, y0 = 0, dx = 0, horiz = null;
+  w.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; horiz = null; row.style.transition = 'none'; }, { passive: true });
+  w.addEventListener('touchmove', e => {
+    const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+    if (horiz === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) horiz = Math.abs(mx) > Math.abs(my);
+    if (!horiz) return;
+    e.preventDefault(); dx = mx;
+    row.style.transform = `translateX(${dx}px)`;
+    bg.style.background = dx > 0 ? 'var(--inc)' : 'var(--exp)';
+    bg.style.justifyContent = dx > 0 ? 'flex-end' : 'flex-start';
+    bg.children[0].style.display = dx > 0 ? '' : 'none'; bg.children[1].style.display = dx > 0 ? 'none' : '';
+  }, { passive: false });
+  w.addEventListener('touchend', () => {
+    row.style.transition = '';
+    if (!horiz) return;
+    row.dataset.swiped = 1; setTimeout(() => delete row.dataset.swiped, 400);
+    const id = w.dataset.sw;
+    if (dx > 90) { row.style.transform = 'translateX(110%)'; setStatus([id], 'approved'); }
+    else if (dx < -90) { row.style.transform = ''; const why = prompt('سبب الرفض (اختياري):', ''); if (why !== null) setStatus([id], 'rejected', why); }
+    else row.style.transform = '';
+  });
+}
+/* ---- multi-select (4) ---- */
+const selRows = () => lastRows.filter(r => selIds.has(r.id));
+const partialSel = () => selMode && selIds.size > 0;
+const srcRows = () => partialSel() ? selRows() : lastRows;
+function updateSelBar() {
+  $('#selBar').classList.toggle('hidden', !selMode);
+  $('#selBtn').textContent = selMode ? '✕ إلغاء التحديد' : '☑️ تحديد';
+  const rs = selRows(), pend = rs.filter(r => r.status === 'pending');
+  $('#selCount').textContent = `${rs.length} محددة${rs.length ? ' — ' + money(rs.reduce((s, r) => s + (r.kind === 'expense' ? +r.amount : 0), 0)) + ' ج' : ''}`;
+  $('#selOk').classList.toggle('hidden', !(can.approve() && pend.length));
+  $('#selNo').classList.toggle('hidden', !(can.approve() && pend.length));
+  $('#selXls').classList.toggle('hidden', !can.totals());
+}
+function setSelMode(on) { selMode = on; selIds.clear(); renderListBody(); updateSelBar(); }
+$('#selBtn').onclick = () => setSelMode(!selMode);
+$('#selCancel').onclick = () => setSelMode(false);
+$('#selAll').onclick = () => { const allOn = lastRows.every(r => selIds.has(r.id)); lastRows.forEach(r => allOn ? selIds.delete(r.id) : selIds.add(r.id)); renderListBody(); updateSelBar(); };
+$('#selOk').onclick = async () => { const ids = selRows().filter(r => r.status === 'pending').map(r => r.id); if (!ids.length || !confirm(`موافقة على ${ids.length} حركة؟`)) return; await setStatus(ids, 'approved'); setSelMode(false); };
+$('#selNo').onclick = async () => { const ids = selRows().filter(r => r.status === 'pending').map(r => r.id); if (!ids.length) return; const why = prompt(`رفض ${ids.length} حركة — سبب الرفض (اختياري):`, ''); if (why === null) return; await setStatus(ids, 'rejected', why); setSelMode(false); };
+$('#selXls').onclick = () => { if (!selIds.size) return toast('حدد حركات الأول'); $('#exportBtn').onclick(); };
+$('#selPrint').onclick = () => { if (!selIds.size) return toast('حدد حركات الأول'); outChooser(printList); };
+/* ---- filter chips (7) ---- */
+const F_IDS = ['fText', 'fVeh', 'fUser', 'fStatus', 'fKind', 'fCat', 'fRc', 'fMin', 'fMax', 'fSort', 'fGroup', 'dFrom', 'dTo'];
+function renderChips() {
+  const ch = [];
+  const add = (label, clear) => ch.push({ label, clear });
+  const optTxt = id => $('#' + id).selectedOptions[0]?.textContent || '';
+  if (period !== 'this') add(period === 'last' ? 'الشهر الماضي' : `${$('#dFrom').value || '…'} ← ${$('#dTo').value || '…'}`, () => setPeriod('this'));
+  if ($('#fText').value.trim()) add('🔍 ' + $('#fText').value.trim(), () => $('#fText').value = '');
+  if ($('#fVeh').value.trim()) add('🚗 ' + $('#fVeh').value.trim(), () => $('#fVeh').value = '');
+  if ($('#fUser').value) add('👤 ' + optTxt('fUser'), () => $('#fUser').value = '');
+  if (!$('#fStatus').classList.contains('hidden') && $('#fStatus').value !== statusDefault) add(optTxt('fStatus'), () => $('#fStatus').value = statusDefault);
+  if ($('#fKind').value) add(optTxt('fKind'), () => $('#fKind').value = '');
+  if ($('#fCat').value) add('🏷️ ' + $('#fCat').value, () => $('#fCat').value = '');
+  if ($('#fRc').value) add('🧾 ' + optTxt('fRc'), () => $('#fRc').value = '');
+  if ($('#fMin').value || $('#fMax').value) add(`💰 ${$('#fMin').value || '0'} – ${$('#fMax').value || '∞'}`, () => { $('#fMin').value = ''; $('#fMax').value = ''; });
+  const box = $('#fChips');
+  box.innerHTML = ch.map((c, i) => `<button class="fchip" data-i="${i}">${esc(c.label)}<i>✕</i></button>`).join('') + (ch.length > 1 ? '<button class="fchip clr" data-i="all">مسح الكل ✕</button>' : '');
+  $$('.fchip', box).forEach(b => b.onclick = () => { (b.dataset.i === 'all' ? ch : [ch[+b.dataset.i]]).forEach(c => c.clear()); loadList(); });
+}
+/* ---- saved searches (9) ---- */
+const savedKey = () => 'saved_' + (me?.id || '');
+function renderSaved() {
+  const list = ls.get(savedKey(), []), box = $('#savedBox');
+  box.innerHTML = list.length ? '<span class="muted" style="flex:none;font-size:12px;align-self:center">⭐</span>' + list.map((x, i) => `<button data-s="${i}">${esc(x.name)} <span data-del="${i}" style="color:var(--muted);margin-right:4px">✕</span></button>`).join('') : '';
+  $$('[data-s]', box).forEach(b => b.onclick = e => {
+    const i = +b.dataset.s;
+    if (e.target.dataset.del !== undefined) { if (confirm(`مسح البحث المحفوظ "${list[i].name}"؟`)) { list.splice(i, 1); ls.set(savedKey(), list); renderSaved(); } return; }
+    const f = list[i].f; F_IDS.forEach(id => { if (f[id] !== undefined) $('#' + id).value = f[id]; });
+    setPeriod(f.period || 'this'); toast('⭐ ' + list[i].name); loadList();
+  });
+}
+$('#saveSearch').onclick = () => {
+  const name = prompt('اسم البحث (مثلًا: عربية 1234 الشهر ده):', [$('#fVeh').value, $('#fCat').value, $('#fText').value].filter(Boolean).join(' • '));
+  if (!name || !name.trim()) return;
+  const f = { period }; F_IDS.forEach(id => f[id] = $('#' + id).value);
+  const list = ls.get(savedKey(), []); list.push({ name: name.trim().slice(0, 40), f }); ls.set(savedKey(), list); renderSaved(); toast('اتحفظ ⭐');
+};
+$('#moreF').onclick = () => { const h = $('#moreBox').classList.toggle('hidden'); $('#moreF').textContent = h ? '⚙️ فلاتر أكتر ▾' : '⚙️ فلاتر أقل ▴'; };
+['#fRc', '#fSort', '#fGroup'].forEach(x => $(x).onchange = () => x === '#fRc' ? loadList() : (renderChips(), renderListBody()));
+['#fMin', '#fMax'].forEach(x => $(x).oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadList, 500); });
+/* ---- duplicate (5) ---- */
+function dupTx(t) {
+  closeSheet(); go('add'); resetForm();
+  const kb = $(`#kindSeg [data-k="${t.kind}"]`); if (kb && !kb.classList.contains('hidden')) kb.click();
+  cat = t.category; renderCats();
+  $('#amt').value = t.amount; $('#vehicle').value = t.vehicle || ''; $('#note').value = t.note || '';
+  if (t.custody_id && openCustodies().some(c => c.id === t.custody_id)) { $('#payFrom').value = t.custody_id; $('#payFrom').dataset.touched = 1; }
+  toast('📋 اتنسخت — عدّل اللي محتاجه واضغط حفظ');
+}
+/* ---- details page (10) ---- */
+function txDetails(t) {
+  const who = people[t.created_by] || (t.created_by === me.id ? me.full_name : '—');
+  const stTxt = t.status === 'approved' ? `<span style="color:var(--inc)">✓ معتمدة</span>` : t.status === 'pending' ? '<span style="color:var(--warn)">⏳ بانتظار الموافقة</span>' : `<span style="color:var(--exp)">✗ مرفوضة${t.reject_reason ? ' — ' + esc(t.reject_reason) : ''}</span>`;
+  const line = (k, v) => v ? `<div><span>${k}</span><span>${v}</span></div>` : '';
+  const canDup = t.kind === 'expense' || P('add_income');
+  const s = sheet(`<div class="row" style="align-items:center;gap:10px"><div class="ic-tile" style="${catStyle(t.category)}">${catIcon(t.category, t.kind)}</div><h3 style="margin:0;flex:1">${esc(t.category || '')}</h3></div>
+    <div class="dt-amt amt ${t.kind}">${t.kind === 'income' ? '+' : '−'}${money(t.amount)} <small style="font-size:16px">ج</small></div>
+    <div class="dt-rows">
+      ${line('الحالة', stTxt)}
+      ${line('التاريخ', fmtDT(t.occurred_at))}
+      ${line('🚗 العربية', t.vehicle ? esc(t.vehicle) : '')}
+      ${line('البيان', t.note ? esc(t.note) : '')}
+      ${line('💼 من عهدة', t.custody_id ? esc(custodyName(t.custody_id)) : '')}
+      ${line('👤 سجّلها', `${esc(who)}<br><small class="muted">${fmtDT(t.created_at)}</small>`)}
+      ${t.approved_by && people[t.approved_by] ? line(t.status === 'rejected' ? 'رفضها' : '✓ اعتمدها', `${esc(people[t.approved_by])}${t.approved_at ? `<br><small class="muted">${fmtDT(t.approved_at)}</small>` : ''}`) : ''}
+      ${t.updated_at ? line('آخر تعديل', fmtDT(t.updated_at)) : ''}
+    </div>
+    <div class="sec-title">🧾 الفاتورة</div>
+    ${t.receipt_path ? `<img class="rc-thumb hidden" data-rc="${t.id}" alt="الفاتورة">` : `<p class="muted" style="margin:0">${t.receipt_removed_at ? 'اتراجعت واتمسحت صورتها ' + fmtDT(t.receipt_removed_at) : 'بدون فاتورة'}</p>`}
+    ${can.approve() && t.status === 'pending' ? '<div class="apv" style="margin-top:12px"><button class="ok" id="dOk">✓ موافقة</button><button class="no" id="dNo">✗ رفض</button></div>' : ''}
+    <div class="row" style="margin-top:12px">
+      ${can.editTx(t) ? '<button class="btn sm" id="dEdit" style="margin:0">✏️ تعديل</button>' : ''}
+      ${canDup ? '<button class="btn sec sm" id="dDup" style="margin:0">📋 كرّر</button>' : ''}
+      <button class="btn sec sm" id="dPrint" style="margin:0">🖨️ طباعة</button>
+    </div>
+    ${can.admin() ? '<div class="sec-title">📝 سجل التعديلات</div><div id="dHist"><p class="muted">جارٍ التحميل…</p></div>' : ''}
+    <button class="btn sec" id="dClose">إغلاق</button>`);
+  $('#dClose', s).onclick = closeSheet;
+  $('#dPrint', s).onclick = () => outChooser(() => printVoucher(t));
+  if ($('#dEdit', s)) $('#dEdit', s).onclick = () => editTx(t);
+  if ($('#dDup', s)) $('#dDup', s).onclick = () => dupTx(t);
+  const rej = () => { const why = prompt('سبب الرفض (اختياري):', ''); if (why !== null) setStatus([t.id], 'rejected', why); };
+  if ($('#dOk', s)) $('#dOk', s).onclick = () => setStatus([t.id], 'approved');
+  if ($('#dNo', s)) $('#dNo', s).onclick = rej;
+  const acts = can.approve() && t.status === 'pending' ? { ok: () => setStatus([t.id], 'approved'), no: rej } : null;
+  attachThumbs(s, [t]).then(() => $$('[data-rcopen]', s).forEach(b => b.onclick = () => openViewer(t, acts)));
+  $$('[data-rc]', s).forEach(img => img.onclick = () => openViewer(t, acts));
+  if (can.admin() && navigator.onLine) sb.from('audit_log').select('*').eq('tx_id', t.id).order('changed_at', { ascending: false }).then(({ data }) => {
+    const b = $('#dHist', s); if (b) b.innerHTML = (data || []).map(auditRow).join('') || '<p class="muted">مفيش تعديلات</p>';
+  });
 }
 let searchT;
 $('#fText').oninput = $('#fVeh').oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadList, 350); };
@@ -1072,10 +1269,10 @@ function periodLabel(from, to) { return `من ${toDateInput(from)} إلى ${toDa
 $('#printListBtn').onclick = () => outChooser(printList);
 async function printList() {
   const { from, to } = range();
-  const rows = lastRows.filter(r => !r._p).slice().sort((a, b) => new Date(a.occurred_at) - new Date(b.occurred_at));
+  const rows = srcRows().filter(r => !r._p).slice().sort((a, b) => new Date(a.occurred_at) - new Date(b.occurred_at));
   if (!rows.length) return toast('مفيش حركات للطباعة');
   const fk = $('#fKind').value, fc = $('#fCat').value, fu = $('#fUser').value, fv = $('#fVeh').value.trim(), ft = $('#fText').value.trim(), fs = $('#fStatus').value;
-  const running = !fk && !fc && !fu && !fv && !ft && fs === 'approved' && can.totals();
+  const running = !fk && !fc && !fu && !fv && !ft && fs === 'approved' && can.totals() && !partialSel() && !$('#fRc').value && !$('#fMin').value && !$('#fMax').value;
   let opening = 0;
   if (running && navigator.onLine) { const { data: b } = await sb.rpc('balance_summary', { p_to: from.toISOString() }); if (b?.[0]) opening = +b[0].balance; }
   const filters = [fk && (fk === 'income' ? 'وارد فقط' : 'مصروفات فقط'), fc && 'البند: ' + fc, fu && 'الحساب: ' + (people[fu] || ''), fv && 'السيارة: ' + fv, ft && 'بحث: ' + ft, fs !== 'all' && 'الحالة: ' + (ST_AR[fs] || '')].filter(Boolean).join(' • ');
@@ -1153,11 +1350,11 @@ $('#exportBtn').onclick = async () => {
   if (!window.XLSX) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
   const { from, to } = range();
   const fk = $('#fKind').value, fc = $('#fCat').value;
-  const rows = lastRows.filter(r => !r._p).slice().sort((a, b) => new Date(a.occurred_at) - new Date(b.occurred_at));
+  const rows = srcRows().filter(r => !r._p).slice().sort((a, b) => new Date(a.occurred_at) - new Date(b.occurred_at));
   let opening = 0;
   const { data: b } = await sb.rpc('balance_summary', { p_to: from.toISOString() });
   if (b && b[0]) opening = +b[0].balance;
-  const fsx = $('#fStatus').value, running = !fk && !fc && !$('#fUser').value && !$('#fText').value.trim() && fsx === 'approved';
+  const fsx = $('#fStatus').value, running = !fk && !fc && !$('#fUser').value && !$('#fText').value.trim() && fsx === 'approved' && !partialSel() && !$('#fVeh').value.trim() && !$('#fRc').value && !$('#fMin').value && !$('#fMax').value;
   let bal = opening;
   const head = ['التاريخ', 'الوقت', 'النوع', 'البند', 'رقم السيارة', 'البيان', 'وارد', 'منصرف'].concat(running ? ['الرصيد'] : []).concat(['من عهدة', 'الحساب (أضيف بواسطة)', 'الحالة', 'اعتمد بواسطة', 'فاتورة']);
   const data = [head];

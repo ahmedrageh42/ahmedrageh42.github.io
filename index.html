@@ -246,6 +246,35 @@ nav.tabs .fab.on::after{display:none}
 .cat-row .trk{height:7px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}
 .cat-row .trk i{display:block;height:100%;background:var(--brand);border-radius:4px}
 .cat-row .pc{font-size:12px;color:var(--muted);width:36px;text-align:left;direction:ltr}
+.fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.fchips:empty{display:none}
+.fchip{border:0;background:var(--brand-soft);color:var(--brand);font-weight:700;font-size:12px;padding:6px 10px;border-radius:12px}
+.fchip i{font-style:normal;margin-right:6px;opacity:.7}
+.fchip.clr{background:#FDECEC;color:var(--exp)}
+.saved{display:flex;gap:6px;overflow-x:auto;margin-top:10px;scrollbar-width:none}
+.saved:empty{display:none}
+.saved button{flex:none;border:1px solid var(--line);background:#fff;border-radius:12px;padding:6px 10px;font-size:12px;font-weight:700;color:var(--ink)}
+.list-tools{display:flex;gap:8px;margin:12px 0 0}
+.list-tools .btn{margin:0;flex:none;width:auto;padding:8px 14px}
+.tx .ck{width:24px;height:24px;border-radius:8px;border:2px solid var(--line);flex:none;display:grid;place-items:center;color:#fff;font-size:14px}
+.tx.sel .ck{background:var(--brand);border-color:var(--brand)}
+.tx.sel{background:var(--brand-soft)}
+.selbar{position:fixed;left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom));background:#fff;border-radius:18px;box-shadow:0 8px 30px rgba(20,40,90,.25);padding:12px;z-index:60;display:flex;flex-direction:column;gap:8px}
+.selbar button{border:0;border-radius:12px;padding:9px 12px;font-weight:700;font-size:13px;background:var(--bg);color:var(--ink)}
+.selbar .ok{background:var(--inc);color:#fff}.selbar .no{background:#FDECEC;color:var(--exp)}
+.swipe-wrap{position:relative;overflow:hidden}
+.swipe-wrap .sw-bg{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-weight:800;color:#fff}
+.swipe-wrap .tx{position:relative;background:#fff;transition:transform .2s}
+.grp{display:flex;align-items:center;gap:12px;padding:12px 0;cursor:pointer}
+.grp .mid{flex:1;min-width:0}.grp .mid b{display:block}.grp .mid small{color:var(--muted)}
+.grp .amt{font-weight:800;direction:ltr;text-align:left}
+.grp .income{color:var(--inc)}.grp .expense{color:var(--brand)}
+#dEdit,#dDup,#dPrint{white-space:nowrap;padding-left:6px;padding-right:6px}
+.grp-body{border-top:1px dashed var(--line)}
+.dt-amt{font-size:34px;font-weight:800;text-align:center;direction:ltr;margin:4px 0}
+.dt-rows div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.dt-rows div span:first-child{color:var(--muted);flex:none}
+.dt-rows div span:last-child{font-weight:700;text-align:left}
 </style>
 </head>
 <body>
@@ -360,6 +389,12 @@ nav.tabs .fab.on::after{display:none}
         <input class="in" id="fText" type="search" placeholder="🔍 بحث في البيان أو البند…" style="margin-top:10px">
         <input class="in" id="fVeh" type="search" list="vehDl" placeholder="🚗 رقم السيارة…" style="margin-top:10px" autocomplete="off">
         <div class="row" style="margin-top:10px">
+          <select class="in" id="fSort"><option value="new">↓ الأحدث</option><option value="old">↑ الأقدم</option><option value="big">💰 الأكبر مبلغًا</option><option value="small">الأصغر مبلغًا</option></select>
+          <select class="in" id="fGroup"><option value="day">📅 حسب اليوم</option><option value="category">🏷️ حسب البند</option><option value="vehicle">🚗 حسب العربية</option><option value="user">👤 حسب الشخص</option><option value="none">بدون تجميع</option></select>
+        </div>
+        <button type="button" class="linkbtn" id="moreF" style="margin-top:10px">⚙️ فلاتر أكتر ▾</button>
+        <div id="moreBox" class="hidden">
+        <div class="row" style="margin-top:10px">
           <select class="in" id="fUser"><option value="">كل الحسابات</option></select>
           <select class="in" id="fStatus"><option value="approved">المعتمدة</option><option value="pending">بانتظار الموافقة</option><option value="rejected">المرفوضة</option><option value="all">كل الحالات</option></select>
         </div>
@@ -367,6 +402,16 @@ nav.tabs .fab.on::after{display:none}
           <select class="in" id="fKind"><option value="">الكل</option><option value="expense">مصروفات فقط</option><option value="income">وارد فقط</option></select>
           <select class="in" id="fCat"><option value="">كل البنود</option></select>
         </div>
+        <div class="row" style="margin-top:10px">
+          <select class="in" id="fRc"><option value="">🧾 بفاتورة وبدون</option><option value="no">بدون فاتورة</option><option value="yes">بفاتورة</option></select>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div><label class="f">المبلغ من</label><input class="in" id="fMin" inputmode="decimal" autocomplete="off"></div>
+          <div><label class="f">إلى</label><input class="in" id="fMax" inputmode="decimal" autocomplete="off"></div>
+        </div>
+        </div>
+        <div class="saved" id="savedBox"></div>
+        <div class="fchips" id="fChips"></div>
         <div class="kpis" id="kpiBox" style="margin-top:12px">
           <div class="kpi"><small>وارد</small><b class="amt income" id="kInc">0</b></div>
           <div class="kpi"><small>منصرف</small><b class="amt expense" id="kExp">0</b></div>
@@ -375,7 +420,10 @@ nav.tabs .fab.on::after{display:none}
         <div class="muted" id="kNote" style="margin-top:8px"></div>
         <div class="row" style="margin-top:14px"><button class="btn sec" id="exportBtn" style="margin:0">📊 تصدير Excel</button><button class="btn sec" id="printListBtn" style="margin:0">🖨️ طباعة التقرير</button></div>
       </div>
+      <div class="list-tools"><button class="btn sec sm" id="selBtn">☑️ تحديد</button><button class="btn sec sm" id="saveSearch">⭐ حفظ البحث</button></div>
       <div id="txList"></div>
+      <div class="selbar hidden" id="selBar"><b id="selCount">0 محددة</b><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="ok" id="selOk">✓ موافقة</button><button class="no" id="selNo">✗ رفض</button><button id="selXls">📊 Excel</button><button id="selPrint">🖨️ طباعة</button><button id="selAll">الكل</button><button id="selCancel">إلغاء</button></div></div>
     </section>
 
     <!-- TREASURY -->
