@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '2.6.0';
+const VERSION = '2.7.0';
 const VAPID = 'BHoNoI_RrbslDVDfjYhWf5hN3SE3pOkYhbJlqiJeNv4Z_dE-Rk3l5E3XuoV4lGGm50bY35I2CZIjwt-a7d1kPe0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
@@ -52,7 +52,7 @@ function show(id) { ['lock', 'login', 'app'].forEach(x => $('#' + x).classList.t
 let me = ls.get('me', null);
 let cats = ls.get('cats', []);
 let custodies = ls.get('custodies', []);
-let alertDays = ls.get('alertDays', 3);
+let alertDays = ls.get('alertDays', 3), minCash = +ls.get('minCash', 0), lockedUntil = ls.get('lockedUntil', null) ? new Date(ls.get('lockedUntil', null)) : null;
 let kind = 'expense', cat = null, customWhen = false;
 let period = 'this';
 let selMode = false, statusDefault = 'approved'; const selIds = new Set();
@@ -234,6 +234,10 @@ async function loadCustodies() {
   if (data) { custodies = data; ls.set('custodies', custodies); }
   const d = (st || []).find(x => x.k === 'custody_alert_days');
   if (d) { alertDays = +d.v || 3; ls.set('alertDays', alertDays); }
+  if (st) {
+    minCash = +((st.find(x => x.k === 'min_cash') || {}).v || 0); ls.set('minCash', minCash);
+    const lu = (st.find(x => x.k === 'locked_until') || {}).v; lockedUntil = lu ? new Date(lu) : null; ls.set('lockedUntil', lu || null);
+  }
   return custodies;
 }
 const openCustodies = () => custodies.filter(c => c.status === 'open');
@@ -468,7 +472,7 @@ async function loadUnread() {
   if (typeof count === 'number') { unreadN = count; ls.set('unread', count); }
   paintBell();
 }
-const KIND_ICON = { pending: '⏳', new: '🆕', approved: '✅', rejected: '❌', deleted: '🗑️', edited: '✏️', custody: '💼' };
+const KIND_ICON = { pending: '⏳', new: '🆕', approved: '✅', rejected: '❌', deleted: '🗑️', edited: '✏️', custody: '💼', low_cash: '⚠️' };
 async function openNotifs() {
   const s = sheet(`<h3>🔔 الإشعارات</h3><div id="nList"><p class="muted">جارٍ التحميل…</p></div><button class="btn sec" id="nX">إغلاق</button>`);
   $('#nX', s).onclick = closeSheet;
@@ -481,8 +485,8 @@ async function openNotifs() {
   $$('.notif', s).forEach(el => el.onclick = async () => {
     const id = el.dataset.tx, k = el.dataset.kind; closeSheet();
     if (k === 'pending' && can.approve()) return go('list');
-    if (k === 'custody') return go(can.treasury() || can.custody() ? 'cash' : 'home');
-    if (id) { const { data: t } = await sb.from('transactions').select('*').eq('id', id).maybeSingle(); if (t) { if (can.editTx(t)) editTx(t); else openViewer(t); return; } }
+    if (k === 'custody' || k === 'low_cash') return go(can.treasury() || can.custody() ? 'cash' : 'home');
+    if (id) { const { data: t } = await sb.from('transactions').select('*').eq('id', id).maybeSingle(); if (t) { txDetails(t); return; } }
     go('list');
   });
   if ((data || []).some(n => !n.read_at)) {
@@ -640,6 +644,172 @@ async function refreshHome() {
 $('#seeAll').onclick = () => go('list');
 $('#goList').onclick = () => go('list');
 
+/* ---------- treasury extras (v2.7) ---------- */
+function renderCashExtras(c) {
+  if (!can.treasury()) { ['#cashHint', '#cmpBox', '#vehBox'].forEach(x => $(x).innerHTML = ''); renderCashActions(); renderHolders(); return; }
+  // (3)+(4) min balance + coverage
+  let h = '';
+  if (minCash && +c.cash < minCash) h += `<div class="hint bad">⚠️ الرصيد أقل من الحد الأدنى (${money(minCash)} ج)</div>`;
+  if (c.avgDay > 0) { const d = Math.floor(Math.max(0, +c.cash) / c.avgDay); h += `<div class="hint ${d < 7 ? 'bad' : ''}">⏱️ الرصيد يكفي حوالي <b>${d}</b> يوم — متوسط الصرف ${money(Math.round(c.avgDay))} ج في اليوم</div>`; }
+  if (lockedUntil) { const lm = new Date(lockedUntil.getTime() - 86400000); h += `<div class="hint" style="background:var(--bg);color:var(--muted)">🔒 مقفول لحد آخر ${MONTHS_AR[lm.getMonth()]} ${lm.getFullYear()}</div>`; }
+  $('#cashHint').innerHTML = h;
+  // (6) compare with last month
+  if (c.cmp) {
+    const { cur, prev, cats } = c.cmp, pct = prev ? Math.round((cur - prev) / prev * 100) : null;
+    $('#cmpBox').innerHTML = `<div class="sec-title">مقارنة بالشهر اللي فات</div><div class="card">
+      <div class="cmp-row"><b>مصروف ${MONTHS_AR[new Date().getMonth()]} لحد النهارده</b><span><b>${money(cur)}</b> ${pct === null ? '' : `<span class="${pct > 0 ? 'up' : 'down'}">${pct > 0 ? '↑' : '↓'} ${Math.abs(pct)}%</span>`}</span></div>
+      <div class="cmp-row"><span class="muted">نفس الفترة الشهر اللي فات</span><span class="muted">${money(prev)}</span></div>
+      ${cats.length ? '<div class="muted" style="margin:10px 0 2px;font-size:12px">أكتر البنود اللي اتغيرت</div>' + cats.map(([n, a, b]) => `<div class="cmp-row"><span>${catIcon(n)} ${esc(n)}</span><span>${money(a)} <span class="${a > b ? 'up' : 'down'}">${a > b ? '↑' : '↓'} ${money(Math.abs(a - b))}</span></span></div>`).join('') : ''}</div>`;
+  }
+  // (7) top vehicles
+  $('#vehBox').innerHTML = c.topVeh?.length ? `<div class="sec-title">أكتر 5 عربيات صرف الشهر ده</div><div class="card">${c.topVeh.map(([v, a]) => `<div class="cat-row" data-veh="${esc(v)}" style="cursor:pointer"><span class="ic-tile" style="background:var(--brand-soft);width:40px;height:40px;font-size:18px">🚗</span>
+    <div class="cb"><div class="top"><span>${esc(v)}</span><span>${money(a)}</span></div><div class="trk"><i style="width:${Math.max(4, a / c.topVeh[0][1] * 100)}%"></i></div></div><span class="pc">${c.mExp ? Math.round(a / c.mExp * 100) : 0}%</span></div>`).join('')}</div>` : '';
+  $$('[data-veh]', $('#vehBox')).forEach(el => el.onclick = () => { setPeriod('this'); $('#fVeh').value = el.dataset.veh; $('#fText').value = ''; go('list'); });
+  renderCashActions(); renderHolders();
+}
+function renderCashActions() {
+  const acts = [];
+  if (P('add_income')) acts.push(['dep', '💵', 'إيداع', '#E7F7EF']);
+  if (can.treasury()) acts.push(['book', '📒', 'دفتر الخزنة', '#EAF1FF'], ['count', '🧮', 'جرد الخزنة', '#FFF5DF']);
+  if (can.admin()) acts.push(['set', '🔒', 'قفل وحد أدنى', '#F1ECFF']);
+  const box = $('#cashActions');
+  box.innerHTML = acts.map(([k, i, l, bg]) => `<button data-ca="${k}"><span class="qi" style="background:${bg}">${i}</span>${l}</button>`).join('');
+  box.style.gridTemplateColumns = `repeat(${acts.length || 1},1fr)`;
+  box.classList.toggle('hidden', !acts.length);
+  $$('[data-ca]', box).forEach(b => b.onclick = () => ({ dep: deposit, book: cashBook, count: cashCount, set: cashSettings })[b.dataset.ca]());
+}
+// (5) deposit
+function deposit() {
+  go('add'); resetForm();
+  const kb = $('#kindSeg [data-k="income"]'); if (kb) kb.click();
+  toast('💵 سجّل الإيداع واضغط حفظ');
+}
+// (8) clickable chart bars
+function openMonth(y, m) {
+  setPeriod('custom', new Date(y, m, 1), new Date(y, m + 1, 0));
+  ['#fText', '#fVeh', '#fCat', '#fUser', '#fKind', '#fRc', '#fMin', '#fMax'].forEach(x => $(x).value = '');
+  $('#fStatus').value = 'approved'; $('#fKind').value = 'expense';
+  go('list');
+}
+// (1) cash book
+async function cashBook(p = 'this') {
+  if (!navigator.onLine) return toast('دفتر الخزنة يحتاج اتصال');
+  const now = new Date();
+  let from = p === 'last' ? new Date(now.getFullYear(), now.getMonth() - 1, 1) : new Date(now.getFullYear(), now.getMonth(), 1);
+  let to = p === 'last' ? new Date(now.getFullYear(), now.getMonth(), 1) : new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  if (p && typeof p === 'object') ({ from, to } = p);
+  const s = sheet(`<h3>📒 دفتر الخزنة</h3>
+    <div class="seg" id="cbSeg"><button data-p="this" class="${p === 'this' ? 'on' : ''}">الشهر الحالي</button><button data-p="last" class="${p === 'last' ? 'on' : ''}">الشهر الماضي</button><button data-p="custom" class="${typeof p === 'object' ? 'on' : ''}">فترة</button></div>
+    <div class="row ${typeof p === 'object' ? '' : 'hidden'}" id="cbRange" style="margin-top:10px"><div><label class="f">من</label><input class="in" type="date" id="cbFrom" value="${toDateInput(from)}"></div><div><label class="f">إلى</label><input class="in" type="date" id="cbTo" value="${toDateInput(new Date(to - 86400000))}"></div></div>
+    <div id="cbBody" style="margin-top:12px"><p class="muted">جارٍ التحميل…</p></div>
+    <button class="btn sec" id="cbPrint">🖨️ طباعة / PDF</button><button class="btn sec" id="cbX">إغلاق</button>`);
+  $('#cbX', s).onclick = closeSheet;
+  $$('#cbSeg button', s).forEach(b => b.onclick = () => b.dataset.p === 'custom' ? ($('#cbRange', s).classList.remove('hidden'), $$('#cbSeg button', s).forEach(x => x.classList.toggle('on', x === b))) : cashBook(b.dataset.p));
+  const rng = () => { const f = $('#cbFrom', s).value, t = $('#cbTo', s).value; if (f && t) cashBook({ from: new Date(f + 'T00:00'), to: new Date(new Date(t + 'T00:00').getTime() + 86400000) }); };
+  $('#cbFrom', s).onchange = rng; $('#cbTo', s).onchange = rng;
+  try {
+    const [{ data: op, error: e1 }, { data: txs, error: e2 }, { data: cus, error: e3 }] = await Promise.all([
+      sb.rpc('treasury_summary', { p_to: from.toISOString() }),
+      sb.from('transactions').select('id,kind,amount,category,note,vehicle,occurred_at,created_by').eq('deleted', false).eq('status', 'approved').is('custody_id', null).gte('occurred_at', from.toISOString()).lt('occurred_at', to.toISOString()).limit(10000),
+      sb.from('custodies').select('id,holder,amount,given_at,status,returned_amount,closed_at,note').eq('deleted', false)]);
+    if (e1 || e2 || e3) throw (e1 || e2 || e3);
+    const rows = [];
+    (txs || []).forEach(t => rows.push({ at: t.occurred_at, d: `${t.category || ''}${t.vehicle ? ' • 🚗 ' + t.vehicle : ''}${t.note ? ' — ' + t.note : ''}`, who: people[t.created_by] || '', inn: t.kind === 'income' ? +t.amount : 0, out: t.kind === 'expense' ? +t.amount : 0 }));
+    (cus || []).forEach(c => {
+      if (new Date(c.given_at) >= from && new Date(c.given_at) < to) rows.push({ at: c.given_at, d: `💼 صرف عهدة — ${c.holder}${c.note ? ' — ' + c.note : ''}`, inn: 0, out: +c.amount });
+      if (c.status === 'closed' && +c.returned_amount && new Date(c.closed_at) >= from && new Date(c.closed_at) < to) rows.push({ at: c.closed_at, d: `↩️ مرتجع عهدة — ${c.holder}`, inn: +c.returned_amount, out: 0 });
+    });
+    rows.sort((a, b) => new Date(a.at) - new Date(b.at));
+    const open = +(op?.[0]?.cash || 0); let bal = open;
+    rows.forEach(r => { bal += r.inn - r.out; r.bal = bal; });
+    const tin = rows.reduce((x, r) => x + r.inn, 0), tout = rows.reduce((x, r) => x + r.out, 0);
+    const table = cls => `<table class="${cls}"><thead><tr><th>التاريخ</th><th>البيان</th><th>داخل</th><th>خارج</th><th>الرصيد</th></tr></thead><tbody>
+      <tr class="op"><td></td><td>رصيد أول المدة</td><td></td><td></td><td class="n num">${money(open)}</td></tr>
+      ${rows.map(r => `<tr><td class="num">${toDateInput(new Date(r.at))}</td><td>${esc(r.d)}${r.who ? `<br><small class="muted">${esc(r.who)}</small>` : ''}</td><td class="n num" style="color:var(--inc)">${r.inn ? money(r.inn) : ''}</td><td class="n num" style="color:var(--exp)">${r.out ? money(r.out) : ''}</td><td class="n num">${money(r.bal)}</td></tr>`).join('')}
+      <tr class="op tot"><td></td><td>رصيد آخر المدة</td><td class="n num">${money(tin)}</td><td class="n num">${money(tout)}</td><td class="n num">${money(bal)}</td></tr></tbody></table>`;
+    $('#cbBody', s).innerHTML = `<div class="kpis"><div class="kpi"><small>أول المدة</small><b>${money(open)}</b></div><div class="kpi"><small>داخل</small><b class="amt income">${money(tin)}</b></div><div class="kpi"><small>خارج</small><b class="amt expense">${money(tout)}</b></div></div>
+      <div class="kpi" style="margin-top:8px;text-align:center"><small>رصيد آخر المدة</small><b>${money(bal)} ج</b></div>
+      <div style="overflow-x:auto;margin-top:10px">${table('cb-tbl')}</div>
+      <p class="muted" style="font-size:12px">مصروفات العهد مش هنا لأنها بتتخصم من العهدة نفسها. اللي بيظهر هو صرف العهدة من الخزنة والمرتجع منها.</p>`;
+    $('#cbPrint', s).onclick = () => { closeSheet(); outChooser(() => printDoc('دفتر الخزنة', periodLabel(from, to), `<div class="kv"><div><small>رصيد أول المدة</small><b>${money(open)}</b></div><div><small>إجمالي الداخل</small><b>${money(tin)}</b></div><div><small>إجمالي الخارج</small><b>${money(tout)}</b></div><div><small>رصيد آخر المدة</small><b>${money(bal)}</b></div></div>${table('')}`)); };
+  } catch (e) { $('#cbBody', s).innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+// (2) cash count
+async function cashCount() {
+  if (!navigator.onLine) return toast('الجرد يحتاج اتصال');
+  const c = await loadCashData().catch(() => ls.get('cash', null)); if (!c) return;
+  const s = sheet(`<h3>🧮 جرد الخزنة</h3>
+    <div class="kpi" style="text-align:center"><small>المفروض يكون في الخزنة (حسب الأبلكيشن)</small><b style="font-size:24px">${money(c.cash)} ج</b></div>
+    <label class="f">المبلغ اللي في إيدك فعلًا</label><input class="in amount" id="ccAct" inputmode="decimal" placeholder="0" autocomplete="off">
+    <p id="ccDiff" class="muted" style="font-weight:700"></p>
+    <label class="f">ملاحظة (اختياري)</label><input class="in" id="ccNote">
+    <button class="btn" id="ccSave">حفظ الجرد</button>
+    <div class="sec-title">الجرد اللي فات</div><div id="ccHist"><p class="muted">جارٍ التحميل…</p></div>
+    <button class="btn sec" id="ccX">إغلاق</button>`);
+  $('#ccX', s).onclick = closeSheet;
+  $('#ccAct', s).oninput = () => { const a = parseAmount($('#ccAct', s).value), d = a - c.cash;
+    $('#ccDiff', s).innerHTML = !$('#ccAct', s).value ? '' : Math.abs(d) < 0.01 ? '<span style="color:var(--inc)">✓ الخزنة مظبوطة</span>' : d < 0 ? `<span style="color:var(--exp)">⚠️ عجز ${money(-d)} ج</span>` : `<span style="color:var(--warn)">زيادة ${money(d)} ج</span>`; };
+  $('#ccSave', s).onclick = async () => {
+    if (!$('#ccAct', s).value.trim()) return toast('اكتب المبلغ اللي معاك');
+    const { error } = await sb.from('cash_counts').insert({ expected: c.cash, actual: parseAmount($('#ccAct', s).value), note: $('#ccNote', s).value.trim() || null, created_by: me.id });
+    if (error) return toast('خطأ: ' + error.message); toast('اتحفظ الجرد ✓'); cashCount();
+  };
+  const { data } = await sb.from('cash_counts').select('*').order('counted_at', { ascending: false }).limit(30);
+  const hist = data || [];
+  $('#ccHist', s).innerHTML = hist.length ? hist.map(r => `<div class="cmp-row"><span>${fmtDT(r.counted_at)}<br><small class="muted">${esc(people[r.created_by] || '')} • المفروض ${money(r.expected)} • الفعلي ${money(r.actual)}${r.note ? ' • ' + esc(r.note) : ''}</small></span>
+    <span>${Math.abs(+r.diff) < 0.01 ? '<span class="down">✓ مظبوط</span>' : +r.diff < 0 ? `<span class="up">عجز ${money(-r.diff)}</span>` : `<span style="color:var(--warn);font-weight:800">زيادة ${money(r.diff)}</span>`}${can.admin() ? ` <button class="linkbtn" data-ccdel="${r.id}" style="color:var(--muted)">✕</button>` : ''}</span></div>`).join('') : '<p class="muted">مفيش جرد قبل كده</p>';
+  $$('[data-ccdel]', s).forEach(b => b.onclick = async () => { if (!confirm('مسح الجرد ده؟')) return; await sb.from('cash_counts').delete().eq('id', b.dataset.ccdel); cashCount(); });
+}
+// (3)+(10) settings: min cash + month lock
+function cashSettings() {
+  const now = new Date(), opts = [];
+  for (let i = 1; i <= 12; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); opts.push(d); }
+  const lm = lockedUntil ? new Date(lockedUntil.getTime() - 86400000) : null;
+  const s = sheet(`<h3>🔒 قفل الشهور والحد الأدنى</h3>
+    <div class="sec-title" style="margin-top:0">⚠️ الحد الأدنى لرصيد الخزنة</div>
+    <p class="muted" style="margin-top:0">لما الرصيد ينزل تحت المبلغ ده يجيلك إشعار (وللي معاهم صلاحية الخزنة). اكتب 0 عشان تلغيه.</p>
+    <input class="in amount" id="msAmt" inputmode="decimal" value="${minCash || ''}" placeholder="0">
+    <button class="btn" id="msSave">حفظ الحد الأدنى</button>
+    <div class="sec-title">🔒 قفل الشهر</div>
+    <p class="muted" style="margin-top:0">${lm ? `مقفول دلوقتي لحد آخر <b>${MONTHS_AR[lm.getMonth()]} ${lm.getFullYear()}</b>.` : 'مفيش شهور مقفولة.'} الشهر المقفول محدش يقدر يضيف أو يعدّل فيه حركة غيرك إنت.</p>
+    <label class="f">اقفل لحد آخر شهر</label>
+    <select class="in" id="lkSel">${opts.map(d => `<option value="${new Date(d.getFullYear(), d.getMonth() + 1, 1).toISOString()}">${MONTHS_AR[d.getMonth()]} ${d.getFullYear()}</option>`).join('')}</select>
+    <button class="btn" id="lkSave">🔒 قفل</button>
+    ${lm ? '<button class="btn sec" id="lkOpen">🔓 فتح كل الشهور</button>' : ''}
+    <button class="btn sec" id="lkX">إغلاق</button>`);
+  $('#lkX', s).onclick = closeSheet;
+  const save = async (k, v, msg) => { const { error } = await sb.from('app_settings').upsert({ k, v }); if (error) return toast('خطأ: ' + error.message); toast(msg); await loadCustodies(); closeSheet(); loadCash(); };
+  $('#msSave', s).onclick = () => save('min_cash', String(parseAmount($('#msAmt', s).value) || 0), 'تم حفظ الحد الأدنى ✓');
+  $('#lkSave', s).onclick = () => { const o = $('#lkSel', s).selectedOptions[0]; if (confirm(`قفل كل الحركات لحد آخر ${o.textContent}؟`)) save('locked_until', o.value, '🔒 تم القفل'); };
+  if ($('#lkOpen', s)) $('#lkOpen', s).onclick = () => { if (confirm('فتح كل الشهور المقفولة؟')) save('locked_until', '', '🔓 تم فتح القفل'); };
+}
+// (9) custody history per person
+function renderHolders() {
+  const box = $('#holdersBox');
+  if (!(can.treasury() || can.custody()) || !custodies.length) { box.innerHTML = ''; return; }
+  const by = {};
+  custodies.forEach(c => { const k = c.holder_user_id || c.holder; (by[k] = by[k] || { name: c.holder, list: [] }).list.push(c); });
+  const rows = Object.entries(by).map(([k, x]) => {
+    const l = x.list, closed = l.filter(c => c.status === 'closed');
+    const days = closed.map(c => (new Date(c.closed_at) - new Date(c.given_at)) / 86400000), avg = days.length ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : null;
+    const late = l.filter(c => (c.status === 'open' ? daysSince(c.given_at) : (new Date(c.closed_at) - new Date(c.given_at)) / 86400000) >= alertDays).length;
+    return { k, name: x.name, l, got: l.reduce((a, c) => a + +c.amount, 0), spent: l.reduce((a, c) => a + +c.spent, 0), ret: l.reduce((a, c) => a + +c.returned_amount, 0), avg, late, open: l.filter(c => c.status === 'open').length };
+  }).sort((a, b) => b.got - a.got);
+  box.innerHTML = `<div class="sec-title">سجل العهد لكل شخص</div><div class="card">${rows.map(r => `<div class="grp" data-hk="${esc(r.k)}"><div class="ic-tile" style="background:var(--brand-soft);color:var(--brand);font-weight:800">${initials(r.name)}</div>
+    <div class="mid"><b>${esc(r.name)}</b><small>${r.l.length} عهدة${r.open ? ' • ' + r.open + ' مفتوحة' : ''} • صرف ${money(r.spent)} • رجّع ${money(r.ret)}${r.avg !== null ? ' • متوسط التسوية ' + r.avg + ' يوم' : ''}${r.late ? ` • <span style="color:var(--exp)">اتأخر ${r.late} مرة</span>` : ''}</small></div>
+    <div class="amt">${money(r.got)}</div></div>`).join('')}</div>`;
+  $$('[data-hk]', box).forEach(el => el.onclick = () => {
+    const r = rows.find(x => x.k === el.dataset.hk);
+    const s = sheet(`<h3>💼 عهد ${esc(r.name)}</h3>
+      <div class="kpis"><div class="kpi"><small>استلم</small><b>${money(r.got)}</b></div><div class="kpi"><small>صرف</small><b class="amt expense">${money(r.spent)}</b></div><div class="kpi"><small>رجّع</small><b>${money(r.ret)}</b></div></div>
+      <p class="muted">${r.avg !== null ? 'متوسط مدة التسوية: ' + r.avg + ' يوم • ' : ''}اتأخر عن ${alertDays} أيام: ${r.late} مرة</p>
+      <div id="hkList">${r.l.slice().sort((a, b) => new Date(b.given_at) - new Date(a.given_at)).map(custodyRow).join('')}</div>
+      <button class="btn sec" id="hkX">إغلاق</button>`);
+    $('#hkX', s).onclick = closeSheet;
+    $$('.cus', s).forEach(e => e.onclick = () => custodySheet(custodies.find(c => c.id === e.dataset.id)));
+  });
+}
+
 /* ---------- navigation ---------- */
 let view = 'add';
 const titles = { home: 'الرئيسية', add: 'حركة جديدة', list: 'الحركات', cash: 'الخزنة', set: 'حسابي' };
@@ -721,6 +891,7 @@ $('#saveBtn').onclick = async () => {
     custody_id: kind === 'expense' && $('#payFrom').value ? $('#payFrom').value : null };
   if (kind === 'expense' && !item.custody_id && !P('pay_treasury')) { toast('مفيش عهدة معاك — كلّم المدير'); return; }
   if (kind === 'income' && !P('add_income')) { toast('ليس لديك صلاحية تسجيل وارد'); return; }
+  if (!can.admin() && lockedUntil && when < lockedUntil) { toast('🔒 الشهر ده مقفول — اختار تاريخ أحدث أو كلّم المدير'); return; }
   if (rcBlob) {
     try { await idb.set('rc:' + item.id, rcBlob); item.receipt_local = true; item.receipt_ext = rcExt(rcBlob); }
     catch { toast('تعذّر حفظ الفاتورة على الجهاز'); return; }
@@ -1651,7 +1822,7 @@ function loadCashData() {
     const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1), m6 = new Date(now.getFullYear(), now.getMonth() - 5, 1);
     const [{ data: all, error }, { data: open }, { data: mt }] = await Promise.all([
       sb.rpc('treasury_summary'), sb.rpc('treasury_summary', { p_to: m0.toISOString() }),
-      sb.from('transactions').select('kind,amount,occurred_at,custody_id').eq('deleted', false).eq('status', 'approved').gte('occurred_at', m6.toISOString()).limit(10000)
+      sb.from('transactions').select('kind,amount,occurred_at,custody_id,category,vehicle').eq('deleted', false).eq('status', 'approved').gte('occurred_at', m6.toISOString()).limit(20000)
     ]);
     if (error) throw error;
     const months = [];
@@ -1662,7 +1833,17 @@ function loadCashData() {
       if (r.kind === 'expense' && b) b[r.custody_id ? 'c' : 't'] += +r.amount;
       if (d >= m0) { if (r.kind === 'income') mInc += +r.amount; else mExp += +r.amount; }
     });
-    const c = { ...all[0], mOpen: open?.[0]?.cash || 0, mInc, mExp, months, at: new Date().toISOString() };
+    const d30 = new Date(now - 30 * 86400000), pm0 = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const pmTo = new Date(pm0.getFullYear(), pm0.getMonth(), Math.min(now.getDate(), new Date(pm0.getFullYear(), pm0.getMonth() + 1, 0).getDate()), now.getHours(), now.getMinutes());
+    let e30 = 0, prev = 0; const cc = {}, pc = {}, vh = {};
+    (mt || []).filter(r => r.kind === 'expense').forEach(r => {
+      const d = new Date(r.occurred_at), a = +r.amount;
+      if (d >= d30) e30 += a;
+      if (d >= m0) { cc[r.category || '—'] = (cc[r.category || '—'] || 0) + a; if (r.vehicle) { const v = normVeh(r.vehicle); vh[v] = (vh[v] || 0) + a; } }
+      else if (d >= pm0 && d < pmTo) { prev += a; pc[r.category || '—'] = (pc[r.category || '—'] || 0) + a; }
+    });
+    const cats = [...new Set([...Object.keys(cc), ...Object.keys(pc)])].map(n => [n, cc[n] || 0, pc[n] || 0]).filter(x => Math.abs(x[1] - x[2]) > 0).sort((a, b) => Math.abs(b[1] - b[2]) - Math.abs(a[1] - a[2])).slice(0, 5);
+    const c = { ...all[0], mOpen: open?.[0]?.cash || 0, mInc, mExp, months, avgDay: e30 / 30, cmp: { cur: mExp, prev, cats }, topVeh: Object.entries(vh).sort((a, b) => b[1] - a[1]).slice(0, 5), at: new Date().toISOString() };
     ls.set('cash', c); return c;
   })().finally(() => { loadingCash = null; });
   return loadingCash;
@@ -1679,7 +1860,8 @@ function drawDonut(c) {
 function drawBars(c) {
   const ms = c.months || [];
   const max = Math.max(1, ...ms.map(x => x.t + x.c));
-  $('#bars').innerHTML = ms.map(x => `<div class="bar-col" title="${money(x.t + x.c)}"><div class="bar-track"><i class="b" style="height:${x.t / max * 100}%"></i><i class="y" style="height:${x.c / max * 100}%"></i></div><small>${MONTHS_AR[x.m].slice(0, 3)}</small></div>`).join('');
+  $('#bars').innerHTML = ms.map(x => `<div class="bar-col" data-y="${x.y}" data-m="${x.m}" title="${money(x.t + x.c)}"><div class="bar-track"><i class="b" style="height:${x.t / max * 100}%"></i><i class="y" style="height:${x.c / max * 100}%"></i></div><small>${MONTHS_AR[x.m].slice(0, 3)}</small></div>`).join('');
+  $$('.bar-col', $('#bars')).forEach(b => b.onclick = () => openMonth(+b.dataset.y, +b.dataset.m));
 }
 async function loadCash() {
   if (!(can.treasury() || can.custody())) return;
@@ -1691,13 +1873,13 @@ async function loadCash() {
     $('#mOpen').textContent = money(c.mOpen); $('#mInc').textContent = money(c.mInc); $('#mExp').textContent = money(c.mExp);
     $('#cashAsOf').textContent = (c._offline ? 'آخر تحديث: ' : 'محدّث الآن • ') + fmtDT(c.at);
     $('#monthTitle').textContent = MONTHS_AR[new Date().getMonth()];
-    drawDonut(c); drawBars(c);
+    drawDonut(c); drawBars(c); renderCashExtras(c);
   };
   paint(cached && { ...cached, _offline: true });
   renderCustodyLists();
   if (!navigator.onLine) return;
   await loadPeople();
-  if (!can.treasury()) { await loadCustodies(); renderCustodyLists(); return; }
+  if (!can.treasury()) { await loadCustodies(); renderCustodyLists(); renderCashExtras({}); return; }
   try { const c = await loadCashData(); await loadCustodies(); paint(c); renderCustodyLists(); renderCustodyAlert(); }
   catch (e) { toast(e.message); }
 }

@@ -275,6 +275,16 @@ nav.tabs .fab.on::after{display:none}
 .dt-rows div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
 .dt-rows div span:first-child{color:var(--muted);flex:none}
 .dt-rows div span:last-child{font-weight:700;text-align:left}
+.hint{margin-top:12px;padding:10px 12px;border-radius:14px;font-size:13px;font-weight:700;background:var(--brand-soft);color:var(--brand)}
+.hint.bad{background:#FDECEC;color:var(--exp)}
+.bar-col{cursor:pointer}
+.cmp-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.cmp-row:last-child{border:0}
+.up{color:var(--exp);font-weight:800;direction:ltr}.down{color:var(--inc);font-weight:800;direction:ltr}
+.cb-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.cb-tbl td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.cb-tbl td.n{direction:ltr;text-align:left;white-space:nowrap;font-weight:700}
+.cb-tbl tr.op td{background:var(--brand-soft);font-weight:800}
 </style>
 </head>
 <body>
@@ -441,6 +451,7 @@ nav.tabs .fab.on::after{display:none}
             </div>
             <svg id="donut" width="112" height="112" viewBox="0 0 42 42" style="flex:none"></svg>
           </div>
+          <div id="cashHint"></div>
         </div>
       </div>
       <div class="tiles">
@@ -448,18 +459,22 @@ nav.tabs .fab.on::after{display:none}
         <button class="tile" id="printCashBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>طباعة تقرير الخزنة</button>
         <button class="tile hidden" id="goList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>الحركات والتقارير</button>
       </div>
+      <div class="qa" id="cashActions"></div>
       <div id="chartBox" class="card">
         <div class="chart-head"><b>مصروفات آخر 6 شهور</b><span class="pill" id="monthTitle">شهري</span></div>
         <div class="bars" id="bars"></div>
         <div class="chart-foot"><div><small class="muted">مصروفات الشهر</small><br><b class="amt expense" id="mExp">—</b></div>
           <div style="text-align:left"><small class="muted">وارد الشهر • رصيد أوله</small><br><b><span id="mInc">—</span> • <span id="mOpen">—</span></b></div></div>
-        <div class="legend" style="margin-top:10px"><i class="dot blue"></i>من الخزنة <i class="dot yellow" style="margin-inline-start:12px"></i>من العهد</div>
+        <div class="legend" style="margin-top:10px"><i class="dot blue"></i>من الخزنة <i class="dot yellow" style="margin-inline-start:12px"></i>من العهد <span class="muted" style="margin-inline-start:auto;font-size:11px">دوس على أي شهر يفتح حركاته</span></div>
       </div>
+      <div id="cmpBox"></div>
+      <div id="vehBox"></div>
       <div class="alert hidden" id="tPendRow" style="cursor:pointer"><b>⏳ حركات بانتظار موافقتك</b><span id="tPend">—</span></div>
       <div class="sec-title">العُهد مع أفراد المشتريات</div>
       <div class="card">
         <div id="openCustodies"></div>
       </div>
+      <div id="holdersBox"></div>
       <div class="card">
         <button class="linkbtn" id="toggleClosed">عرض العهد المُسوّاة</button>
         <div id="closedCustodies" class="hidden"></div>
