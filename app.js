@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '2.8.0';
+const VERSION = '2.9.0';
 const VAPID = 'BHoNoI_RrbslDVDfjYhWf5hN3SE3pOkYhbJlqiJeNv4Z_dE-Rk3l5E3XuoV4lGGm50bY35I2CZIjwt-a7d1kPe0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
@@ -321,6 +321,7 @@ $('#loginForm').addEventListener('submit', async e => {
     sessionStorage.setItem('unlocked', '1'); sessionStorage.setItem('logged', '1');
     logEvent('login');
     await startApp();
+    if (!ls.get('guideSeen', 0)) setTimeout(guideSheet, 800);
   } catch (err) { $('#loginErr').textContent = err.message; }
   finally { btn.disabled = false; }
 });
@@ -868,6 +869,85 @@ async function loadLoginsPreview() {
 $('#myLoginsBtn').onclick = () => loginsSheet(me.id);
 $('#allLoginsBtn').onclick = () => loginsSheet();
 $('#autoLock').onchange = e => { ls.set('autoLock', +e.target.value); lastAct = Date.now(); toast('تم الحفظ ✓'); };
+
+/* ---------- theme (11) ---------- */
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const t = ls.get('theme', 'auto'), d = t === 'dark' || (t === 'auto' && darkMQ.matches);
+  if (d) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = d ? '#0D1322' : '#F4F7FD';
+}
+darkMQ.addEventListener?.('change', applyTheme);
+$('#themeSel').value = ls.get('theme', 'auto');
+$('#themeSel').onchange = e => { ls.set('theme', e.target.value); applyTheme(); };
+applyTheme();
+/* ---------- user guide (10) ---------- */
+function guideSheet() {
+  const sec = (title, who, items, ordered = true) => `<details><summary>${title}${who ? `<span class="who">${who}</span>` : ''}</summary><${ordered ? 'ol' : 'ul'}>${items.map(i => `<li>${i}</li>`).join('')}</${ordered ? 'ol' : 'ul'}></details>`;
+  const parts = [
+    sec('➕ إزاي أسجّل مصروف', '', [
+      'دوس على زرار <b>➕</b> اللي في النص تحت.',
+      'اختار <b>البند</b> (زيوت، كاوتش، مصنعية…).',
+      'اكتب <b>المبلغ</b>.',
+      'اكتب <b>رقم العربية</b> و<b>البيان</b> (إيه اللي اتعمل).',
+      'دوس <b>📷 صورة الفاتورة</b> وصوّرها — مهم عشان المراجعة.',
+      'التاريخ والوقت بيتسجلوا لوحدهم. لو المصروف كان في يوم تاني دوس على التاريخ وغيّره.',
+      'دوس <b>حفظ</b>.']),
+    sec('💼 العهدة', '', [
+      'لو معاك عهدة، أي مصروف بتسجله بيتخصم منها لوحده.',
+      'المتبقي معاك بيظهر في الصفحة الرئيسية.',
+      'لما تخلص، سلّم الباقي للمدير وهو يسوّي العهدة.']),
+    sec('⏳ حالة الحركة', '', [
+      '⏳ <b>بانتظار الموافقة</b>: المدير لسه ما راجعهاش.',
+      '✓ <b>معتمدة</b>: اتوافق عليها.',
+      '✗ <b>مرفوضة</b>: سبب الرفض بيظهر تحتها.',
+      'بيجيلك إشعار في كل الحالات.',
+      'لو عدّلت حركة بعد ما اتعتمدت، بترجع للمراجعة تاني.'], false),
+    sec('📶 من غير نت', '', [
+      'سجّل عادي حتى لو مفيش نت.',
+      'الحركة بتتحفظ على الموبايل، وفوق بيظهر "بانتظار الرفع".',
+      'أول ما النت يرجع بتترفع لوحدها. ما تعملش خروج قبل ما تترفع.'], false),
+    sec('📲 تثبيت الأبلكيشن على الموبايل', '', [
+      '<b>آيفون:</b> افتح الرابط من Safari ← زرار المشاركة ⬆️ ← "إضافة إلى الشاشة الرئيسية".',
+      '<b>أندرويد:</b> افتح الرابط من Chrome ← النقط الـ 3 ⋮ ← "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".',
+      'افتحه بعد كده من الأيقونة مش من المتصفح.'], false),
+    sec('🔔 الإشعارات و Face ID', '', [
+      'من <b>حسابي</b> ← "الإشعارات على الجهاز ده" ← تفعيل.',
+      'على الآيفون الإشعارات بتشتغل بس لو الأبلكيشن متثبت على الشاشة الرئيسية.',
+      'لو الإشعار من غير صوت: إعدادات الآيفون ← الإشعارات ← حسابات المركبات ← الأصوات.',
+      'من <b>حسابي</b> فعّل "القفل بالبصمة / Face ID" واختار القفل التلقائي.'], false),
+    sec('🔍 البحث والتقارير', '', [
+      'من مربع البحث في الرئيسية اكتب رقم العربية أو اسم البند.',
+      'في <b>الحركات</b>: اختار الفترة، وفلتر بالعربية أو البند أو الشخص من "⚙️ فلاتر أكتر".',
+      'رتّب بالأكبر مبلغًا أو جمّع حسب البند أو العربية.',
+      '⭐ <b>حفظ البحث</b> عشان ترجعله بضغطة.',
+      '🖨️ طباعة أو PDF، و📊 Excel.'], false),
+  ];
+  if (can.approve()) parts.push(sec('✅ الموافقات', 'للمراجعين', [
+    'الحركات المستنية بتظهر في الرئيسية وفي الحركات.',
+    'دوس على صورة الفاتورة تشوفها جنب الحركة.',
+    'اسحب الحركة <b>يمين ✓ موافقة</b> أو <b>شمال ✗ رفض</b>.',
+    'أو دوس <b>☑️ تحديد</b> واختار كذا حركة ووافق عليهم مرة واحدة.'], false));
+  if (can.treasury() || can.custody()) parts.push(sec('💰 الخزنة والعهد', 'للخزنة', [
+    '<b>💼 صرف عهدة</b>: اختار الشخص والمبلغ.',
+    '<b>تسوية العهدة</b>: دوس على العهدة ← اكتب المرتجع ← تسوية.',
+    '<b>📒 دفتر الخزنة</b>: كل داخل وخارج بالرصيد بعد كل حركة.',
+    '<b>🧮 جرد الخزنة</b>: اكتب اللي في إيدك ويقولك عجز ولا زيادة.',
+    '<b>💵 إيداع</b>: لتسجيل فلوس داخلة للخزنة.'], false));
+  if (can.admin()) parts.push(sec('⚙️ إدارة الأبلكيشن', 'للمدير', [
+    '<b>المستخدمين</b>: من حسابي ← إضافة مستخدم، ودوس على أي مستخدم لتعديل صلاحياته.',
+    '<b>البنود</b>: إضافة أو مسح من حسابي.',
+    '<b>🔒 قفل الشهر والحد الأدنى</b>: من صفحة الخزنة.',
+    '<b>📱 سجل الدخول</b>: من حسابي — وبيجيلك إشعار لو حد دخل من جهاز جديد.',
+    '<b>🧹 صور الفواتير</b>: امسح صور الحركات المعتمدة القديمة لتوفير المساحة.'], false));
+  const s = sheet(`<h3>📖 دليل الاستخدام</h3><p class="muted" style="margin-top:0">دوس على أي عنوان يفتحلك الشرح.</p>
+    <div class="guide card" style="box-shadow:none;background:var(--bg)">${parts.join('')}</div>
+    <button class="btn" id="gX">تمام</button>`);
+  $('#gX', s).onclick = closeSheet;
+  $('details', s).open = true;
+  ls.set('guideSeen', 1);
+}
+$('#guideBtn').onclick = guideSheet;
 
 /* ---------- navigation ---------- */
 let view = 'add';
@@ -1912,7 +1992,7 @@ function loadCashData() {
 }
 function drawDonut(c) {
   const exp = Math.max(+c.total_expense, 0), cus = Math.max(+c.custody_out, 0), cash = Math.max(+c.cash, 0);
-  const tot = exp + cus + cash || 1, R = 15.915, segs = [[exp, 'var(--brand)'], [cus, 'var(--yellow)'], [cash, '#D7E3FF']];
+  const tot = exp + cus + cash || 1, R = 15.915, segs = [[exp, 'var(--brand)'], [cus, 'var(--yellow)'], [cash, document.documentElement.dataset.theme === 'dark' ? '#2A3A66' : '#D7E3FF']];
   let off = 25, html = `<circle cx="21" cy="21" r="${R}" fill="none" stroke="var(--line)" stroke-width="6"/>`;
   segs.forEach(([v, col]) => { if (!v) return; const p = v / tot * 100; html += `<circle cx="21" cy="21" r="${R}" fill="none" stroke="${col}" stroke-width="6" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${off}"/>`; off -= p; });
   const spent = Math.round((exp / ((+c.total_income) || tot)) * 100);
