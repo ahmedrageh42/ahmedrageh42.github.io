@@ -1,5 +1,5 @@
 /* حسابات المركبات — PWA */
-const VERSION = '2.7.0';
+const VERSION = '2.8.0';
 const VAPID = 'BHoNoI_RrbslDVDfjYhWf5hN3SE3pOkYhbJlqiJeNv4Z_dE-Rk3l5E3XuoV4lGGm50bY35I2CZIjwt-a7d1kPe0';
 const SB_URL = 'https://pjzlanfkbrovkknwzbdx.supabase.co';
 const SB_KEY = 'sb_publishable_nfyuHEXeWlqUBVve6RGmoQ_DqV2yRYo';
@@ -318,13 +318,15 @@ $('#loginForm').addEventListener('submit', async e => {
     if (error) throw new Error(/invalid/i.test(error.message) ? 'اسم المستخدم أو كلمة المرور غير صحيحة' : /banned/i.test(error.message) ? 'هذا الحساب موقوف' : error.message);
     await loadProfile(data.user.id);
     if (!me.active) { await sb.auth.signOut(); throw new Error('هذا الحساب موقوف'); }
-    sessionStorage.setItem('unlocked', '1');
+    sessionStorage.setItem('unlocked', '1'); sessionStorage.setItem('logged', '1');
+    logEvent('login');
     await startApp();
   } catch (err) { $('#loginErr').textContent = err.message; }
   finally { btn.disabled = false; }
 });
 async function logout() {
   if (queue().length && !confirm(`يوجد ${queue().length} حركة لم تُرفع بعد. لو خرجت الآن ستُحذف من هذا الجهاز. متابعة؟`)) return;
+  if (me && navigator.onLine) await sb.from('login_log').insert({ user_id: me.id, event: 'logout', device: deviceName() }).then(() => {}, () => {});
   await sb.auth.signOut({ scope: 'local' }).catch(() => {});
   ['me', 'queue', 'bio', 'cats'].forEach(ls.del);
   me = null; location.reload();
@@ -379,10 +381,15 @@ async function bioVerify() {
   } });
   return true;
 }
-async function showLock() {
-  show('lock');
+async function showLock(keep) {
+  closeSheet(); show('lock');
   $('#unlockBtn').onclick = async () => {
-    try { await bioVerify(); sessionStorage.setItem('unlocked', '1'); show('app'); go('home', true); resetForm(); refreshAll().then(ok => { if (ok !== false) { refreshCurrent(); flush(); } }); }
+    try {
+      await bioVerify(); sessionStorage.setItem('unlocked', '1'); sessionStorage.setItem('logged', '1'); lastAct = Date.now(); logEvent('unlock');
+      show('app');
+      if (!keep) { go('home', true); resetForm(); }
+      refreshAll().then(ok => { if (ok !== false) { if (!keep || view !== 'add') refreshCurrent(); flush(); } });
+    }
     catch { toast('لم يتم التحقق — حاول مرة أخرى'); }
   };
   $('#lockLogout').onclick = logout;
@@ -391,7 +398,7 @@ async function showLock() {
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (me && ls.get('bio', null) && hiddenAt && Date.now() - hiddenAt > 60000) { sessionStorage.removeItem('unlocked'); showLock(); return; }
+  if (me && ls.get('bio', null) && hiddenAt && Date.now() - hiddenAt > lockMins() * 60000 && $('#lock').classList.contains('hidden')) { sessionStorage.removeItem('unlocked'); showLock(true); return; }
   if (me) { flush(); loadUnread(); }
 });
 
@@ -429,6 +436,7 @@ function refreshAll() {
 }
 async function startApp() {
   prepApp();
+  if (!sessionStorage.getItem('logged')) { sessionStorage.setItem('logged', '1'); logEvent('open'); }
   show('app'); go('home', true); resetForm();
   if (await refreshAll() === false) return;
   refreshCurrent(); flush();
@@ -472,7 +480,7 @@ async function loadUnread() {
   if (typeof count === 'number') { unreadN = count; ls.set('unread', count); }
   paintBell();
 }
-const KIND_ICON = { pending: '⏳', new: '🆕', approved: '✅', rejected: '❌', deleted: '🗑️', edited: '✏️', custody: '💼', low_cash: '⚠️' };
+const KIND_ICON = { pending: '⏳', new: '🆕', approved: '✅', rejected: '❌', deleted: '🗑️', edited: '✏️', custody: '💼', low_cash: '⚠️', login: '📱' };
 async function openNotifs() {
   const s = sheet(`<h3>🔔 الإشعارات</h3><div id="nList"><p class="muted">جارٍ التحميل…</p></div><button class="btn sec" id="nX">إغلاق</button>`);
   $('#nX', s).onclick = closeSheet;
@@ -485,6 +493,7 @@ async function openNotifs() {
   $$('.notif', s).forEach(el => el.onclick = async () => {
     const id = el.dataset.tx, k = el.dataset.kind; closeSheet();
     if (k === 'pending' && can.approve()) return go('list');
+    if (k === 'login') return go('set');
     if (k === 'custody' || k === 'low_cash') return go(can.treasury() || can.custody() ? 'cash' : 'home');
     if (id) { const { data: t } = await sb.from('transactions').select('*').eq('id', id).maybeSingle(); if (t) { txDetails(t); return; } }
     go('list');
@@ -809,6 +818,56 @@ function renderHolders() {
     $$('.cus', s).forEach(e => e.onclick = () => custodySheet(custodies.find(c => c.id === e.dataset.id)));
   });
 }
+
+/* ---------- auto-lock (8) ---------- */
+const lockMins = () => +ls.get('autoLock', 5) || 5;
+let lastAct = Date.now();
+['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true, capture: true }));
+setInterval(() => {
+  if (!me || !ls.get('bio', null) || document.hidden || !$('#lock').classList.contains('hidden')) return;
+  if (Date.now() - lastAct > lockMins() * 60000) { sessionStorage.removeItem('unlocked'); showLock(true); }
+}, 15000);
+/* ---------- login log (9) ---------- */
+function deviceName() {
+  const u = navigator.userAgent, pwa = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let d = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /Macintosh|Mac OS X/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : 'جهاز';
+  if (d === 'Android') { const m = u.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/); if (m && m[1] && !/^K$/.test(m[1].trim())) d += ' — ' + m[1].trim(); }
+  const b = /Edg\//.test(u) ? 'Edge' : /CriOS|Chrome\//.test(u) ? 'Chrome' : /FxiOS|Firefox/.test(u) ? 'Firefox' : /Safari/.test(u) ? 'Safari' : '';
+  return d + (pwa ? ' (التطبيق)' : b ? ` (${b})` : '');
+}
+function logEvent(event) {
+  if (!me || !navigator.onLine) return;
+  sb.from('login_log').insert({ user_id: me.id, event, device: deviceName(), ua: navigator.userAgent.slice(0, 300) }).then(() => {}, () => {});
+}
+const EV_TXT = { login: '🔑 دخول بكلمة المرور', unlock: '🔓 فتح بـ Face ID', open: '📲 فتح الأبلكيشن', logout: '🚪 خروج' };
+const loginRow = (r, showUser) => `<div class="cmp-row"><span>${EV_TXT[r.event] || r.event}${showUser ? ` — <b>${esc(people[r.user_id] || '—')}</b>` : ''}<br><small class="muted">${esc(r.device || '')}</small></span><span class="muted" style="font-size:12px;text-align:left">${fmtDT(r.at)}</span></div>`;
+async function loginsSheet(uid) {
+  const all = can.admin() && !uid;
+  const users = Object.entries(people);
+  const s = sheet(`<h3>📱 ${all ? 'سجل دخول المستخدمين' : 'سجل دخولي'}</h3>
+    ${all ? `<select class="in" id="llUser"><option value="">كل المستخدمين</option>${users.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('')}</select>
+    <label class="switch" style="margin:6px 0"><span>الدخول بكلمة المرور بس</span><input type="checkbox" id="llOnly"></label>` : ''}
+    <div id="llList"><p class="muted">جارٍ التحميل…</p></div><button class="btn sec" id="llX">إغلاق</button>`);
+  $('#llX', s).onclick = closeSheet;
+  const load = async () => {
+    let q = sb.from('login_log').select('*').order('at', { ascending: false }).limit(150);
+    const u = all ? $('#llUser', s).value : (uid || me.id); if (u) q = q.eq('user_id', u);
+    if (all && $('#llOnly', s).checked) q = q.eq('event', 'login');
+    const { data, error } = await q;
+    if (error) return $('#llList', s).innerHTML = `<p class="err">${esc(error.message)}</p>`;
+    const devs = [...new Set((data || []).map(r => r.device))];
+    $('#llList', s).innerHTML = (data || []).length ? `<p class="muted" style="font-size:12px">${devs.length} جهاز مختلف في آخر ${data.length} عملية</p>` + data.map(r => loginRow(r, all)).join('') : '<p class="muted">مفيش تسجيلات لسه</p>';
+  };
+  if (all) { $('#llUser', s).onchange = load; $('#llOnly', s).onchange = load; }
+  load();
+}
+async function loadLoginsPreview() {
+  const { data } = await sb.from('login_log').select('*').neq('event', 'open').order('at', { ascending: false }).limit(5);
+  $('#loginsPreview').innerHTML = (data || []).length ? data.map(r => loginRow(r, true)).join('') : '<p class="muted" style="margin:0">مفيش تسجيلات لسه — هتبدأ تظهر من دلوقتي.</p>';
+}
+$('#myLoginsBtn').onclick = () => loginsSheet(me.id);
+$('#allLoginsBtn').onclick = () => loginsSheet();
+$('#autoLock').onchange = e => { ls.set('autoLock', +e.target.value); lastAct = Date.now(); toast('تم الحفظ ✓'); };
 
 /* ---------- navigation ---------- */
 let view = 'add';
@@ -1581,14 +1640,17 @@ async function loadSettings() {
   $('#bioToggle').disabled = !avail;
   $('#bioNote').textContent = avail ? 'عند التفعيل يُطلب Face ID / البصمة عند فتح التطبيق.' : 'هذا الجهاز أو المتصفح لا يدعم البصمة هنا.';
   $('#alertDays').value = alertDays;
-  if (can.admin()) { loadTelegram(); loadReceiptStats(); }
+  $('#autoLock').value = String(lockMins());
+  $('#autoLockRow').classList.toggle('hidden', !avail);
+  $('#autoLockNote').textContent = ls.get('bio', null) ? 'يطلب Face ID تاني' : 'فعّل Face ID الأول عشان يشتغل';
+  if (can.admin()) { loadTelegram(); loadReceiptStats(); if (navigator.onLine) loadLoginsPreview(); }
   if (can.admin() && navigator.onLine) { loadUsers(); renderCatsAdmin(); }
 }
 $('#bioToggle').onchange = async e => {
   if (e.target.checked) {
-    try { await bioEnable(); toast('تم تفعيل القفل بالبصمة ✓'); }
+    try { await bioEnable(); toast('تم تفعيل القفل بالبصمة ✓'); loadSettings(); }
     catch (err) { e.target.checked = false; toast('لم يتم التفعيل'); }
-  } else { ls.del('bio'); toast('تم إيقاف القفل بالبصمة'); }
+  } else { ls.del('bio'); toast('تم إيقاف القفل بالبصمة'); loadSettings(); }
 };
 $('#logoutBtn').onclick = logout;
 const mb = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0);

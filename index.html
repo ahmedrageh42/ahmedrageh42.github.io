@@ -492,6 +492,9 @@ nav.tabs .fab.on::after{display:none}
       <div class="card">
         <div class="switch"><span>القفل بالبصمة / Face ID</span><input type="checkbox" id="bioToggle"></div>
         <p class="muted" id="bioNote" style="margin:0"></p>
+        <div class="switch" id="autoLockRow"><span>🔒 القفل التلقائي لو الأبلكيشن اتساب<br><small class="muted" id="autoLockNote"></small></span>
+          <select class="in" id="autoLock" style="width:auto;flex:none;padding:8px 10px"><option value="1">بعد دقيقة</option><option value="5">بعد 5 دقايق</option><option value="15">بعد 15 دقيقة</option></select></div>
+        <button class="btn sec" id="myLoginsBtn">📱 سجل دخولي</button>
         <div class="switch"><span>🔔 الإشعارات على الجهاز ده<br><small class="muted" id="pushState"></small></span><button class="btn sm" id="pushBtn">تفعيل</button></div>
         <button class="btn sec hidden" id="pushTestBtn">إرسال إشعار تجريبي</button>
         <button class="btn sec" id="chPassBtn">تغيير كلمة المرور</button>
@@ -502,6 +505,8 @@ nav.tabs .fab.on::after{display:none}
         <div class="card"><button class="btn" id="addUserBtn" style="margin-top:0">➕ إضافة مستخدم جديد</button></div>
         <div class="sec-title">الصلاحيات — اضغط على المستخدم لتعديل صلاحياته</div>
         <div class="card"><div id="usersList"></div></div>
+        <div class="sec-title">📱 سجل دخول المستخدمين</div>
+        <div class="card"><div id="loginsPreview"><p class="muted" style="margin:0">جارٍ التحميل…</p></div><button class="btn sec" id="allLoginsBtn">عرض السجل كامل</button></div>
         <div class="sec-title">تنبيهات تليجرام</div>
         <div class="card" id="tgCard"><p class="muted" id="tgStatus" style="margin:0">جارٍ التحقق…</p><div id="tgBtns"></div></div>
         <div class="sec-title">🧹 صور الفواتير</div>
