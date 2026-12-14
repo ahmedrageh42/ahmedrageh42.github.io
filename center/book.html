@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>احجز موعدك</title>
+<meta name="theme-color" content="#0f6fd6">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=2">
+<script>document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";</script>
+<style>main{padding-bottom:40px}.hero{text-align:center;padding:26px 10px 10px}.hero h1{margin:8px 0 2px;font-size:22px}</style>
+</head>
+<body>
+<main id="app"><div class="loader"></div></main>
+<script src="config.js?v=2"></script>
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+const cfg = window.APP_CONFIG;
+const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY, { auth: { persistSession: false } });
+const app = document.getElementById("app");
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const center = new URLSearchParams(location.search).get("c");
+const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+const fail = (m) => (app.innerHTML = `<div class="hero"><h1>عذراً</h1><p class="muted">${esc(m)}</p></div>`);
+
+async function start() {
+  if (!center) return fail("الرابط غير صحيح");
+  const { data: info, error } = await sb.rpc("booking_info", { p_center: center });
+  if (error) return fail("تعذر تحميل صفحة الحجز، حاول لاحقاً");
+  if (!info) return fail("الحجز غير متاح حالياً");
+  document.title = `احجز — ${info.name}`;
+  const slots = info.booking?.slots || [];
+  const secs = info.sections || {};
+  const svcs = info.services || [];
+  const groups = [...new Set(svcs.map((s) => s.section))];
+  app.innerHTML = `
+    <div class="hero"><div class="logo"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16v3M19 16v3M3 16h18v-4l-2-5H5l-2 5z"/></svg></div>
+      <h1>${esc(info.name)}</h1><p class="muted" style="margin:0">احجز موعدك في أقل من دقيقة</p>
+      ${info.booking?.note ? `<p class="small" style="margin-top:8px">${esc(info.booking.note)}</p>` : ""}</div>
+    <form class="card" id="f" novalidate>
+      ${svcs.length ? `<div class="field"><label>الخدمة</label><select class="input" name="service">${groups.map((g) => `<optgroup label="${esc(secs[g] || g)}">${svcs.filter((s) => s.section === g).map((s) => `<option value="${s.id}">${esc(s.name)}${s.price != null ? ` — ${Number(s.price).toLocaleString("en-US")} ج.م` : ""}</option>`).join("")}</optgroup>`).join("")}</select></div>` : ""}
+      <div class="grid2"><div class="field"><label>اليوم *</label><input class="input" type="date" name="date" required min="${ymd(new Date())}" max="${ymd(Date.now() + 30 * 864e5)}" value="${ymd(new Date())}"></div>
+        <div class="field"><label>الموعد</label>${slots.length ? `<select class="input" name="slot">${slots.map((s) => `<option>${esc(s)}</option>`).join("")}</select>` : `<input class="input" name="slot" placeholder="مثال: بعد العصر">`}</div></div>
+      <div class="field"><label>الاسم *</label><input class="input" name="name" required autocomplete="name"></div>
+      <div class="field"><label>رقم الموبايل *</label><input class="input" name="phone" type="tel" inputmode="tel" dir="ltr" required autocomplete="tel" placeholder="01xxxxxxxxx"></div>
+      <div class="grid2"><div class="field"><label>رقم اللوحة</label><input class="input" name="plate"></div><div class="field"><label>نوع السيارة</label><input class="input" name="car" placeholder="مثال: هيونداي توسان"></div></div>
+      <div class="field"><label>العنوان (لو تريد الاستلام من مكانك)</label><input class="input" name="address" placeholder="المرحلة / العمارة / الشقة"></div>
+      <div class="field"><label>ملاحظات</label><textarea class="input" name="notes"></textarea></div>
+      <p id="err" style="color:var(--bad);margin:0 0 10px"></p>
+      <button class="btn primary block" type="submit">تأكيد الحجز</button>
+    </form>`;
+  document.getElementById("f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    const btn = e.target.querySelector("button[type=submit]");
+    btn.disabled = true; document.getElementById("err").textContent = "";
+    const { error } = await sb.rpc("create_booking", {
+      p_center: center, p_name: f.name, p_phone: f.phone, p_plate: f.plate || null, p_car: f.car || null,
+      p_service: f.service || null, p_date: f.date, p_slot: f.slot || null, p_address: f.address || null, p_notes: f.notes || null,
+    });
+    btn.disabled = false;
+    if (error) { document.getElementById("err").textContent = error.message || "حدث خطأ، حاول مرة أخرى"; return; }
+    const ph = String(info.phone || "").replace(/\D/g, "").replace(/^0(?=1\d{9}$)/, "20");
+    app.innerHTML = `<div class="hero"><div class="logo" style="background:var(--ok)">✓</div><h1>تم استلام حجزك</h1>
+      <p class="muted">سنتواصل معك لتأكيد الموعد يوم ${esc(f.date)} ${esc(f.slot || "")}.</p>
+      ${ph ? `<a class="btn primary" href="https://wa.me/${ph}" target="_blank">تواصل معنا على واتساب</a>` : ""}</div>`;
+  });
+}
+start();
+</script>
+</body>
+</html>

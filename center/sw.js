@@ -1,6 +1,6 @@
 // Network-first service worker: always fresh when online, app shell offline.
-const CACHE = "sc-v1";
-const SHELL = ["./", "index.html", "styles.css?v=1", "app.js?v=1", "config.js?v=1", "icon-192.png"];
+const CACHE = "sc-v2";
+const SHELL = ["./", "index.html", "styles.css?v=2", "app.js?v=2", "config.js?v=2", "qrcode.js", "icon-192.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("sc-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {
