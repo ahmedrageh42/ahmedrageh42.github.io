@@ -167,3 +167,14 @@ textarea.input{min-height:76px;resize:vertical}
   #print table{width:100%;border-collapse:collapse}
   #print td,#print th{border-bottom:1px solid #999;padding:4px;text-align:start}
 }
+
+/* ---------- carpet piece status buttons */
+.pst{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:96px;padding:7px 12px;border:0;border-radius:9px;font-weight:700;font-size:13px;color:#fff;cursor:pointer;white-space:nowrap}
+.pst:disabled{cursor:default}
+.pst-received{background:#64748b}
+.pst-washing{background:#2563eb}
+.pst-drying{background:#d97706}
+.pst-ready{background:#7c3aed}
+.pst-delivered{background:#16a34a}
+.inhouse{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--brand);color:#fff;border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.inhouse .v{font-size:30px;font-weight:800}

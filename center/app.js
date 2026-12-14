@@ -532,7 +532,7 @@ async function viewHome() {
     const cj = await q(sb.from("job_orders").select("id").eq("section", "carpet").is("deleted_at", null).not("status", "in", "(cancelled,rejected)").order("created_at", { ascending: false }).limit(400)).catch(() => []);
     const ci = cj.length ? await q(sb.from("job_items").select("item_status").in("job_id", cj.map((x) => x.id))).catch(() => []) : [];
     const k = (x) => x.item_status || "received";
-    cp = { washing: ci.filter((x) => ["received", "washing", "drying"].includes(k(x))).length, ready: ci.filter((x) => k(x) === "ready").length };
+    cp = { washing: ci.filter((x) => ["received", "washing", "drying"].includes(k(x))).length, ready: ci.filter((x) => k(x) === "ready").length, inside: ci.filter((x) => k(x) !== "delivered").length };
   }
   const shortcuts = [
     ["#/subs", "جدول الاشتراكات", subsToday.length ? `${Math.max(0, subsLeft)} متبقي من ${subsToday.length}` : ""],
@@ -547,7 +547,7 @@ async function viewHome() {
       <div class="stat brand" data-act="go" data-to="#/jobs"><div class="l">أوامر اليوم</div><div class="v num">${todayJobs.length}</div><div class="small muted">${secList().map((x) => `${sec(x)} ${todayJobs.filter((j) => j.section === x).length}`).join(" · ")}</div></div>
       <div class="stat" data-act="go" data-to="#/jobs"><div class="l">جارية الآن</div><div class="v num">${open.length}</div></div>
       ${can("jobs_approve") ? `<div class="stat warn" data-act="pend"><div class="l">بانتظار اعتمادك</div><div class="v num">${pend}</div></div>` : ""}
-      ${cp ? `<div class="stat" data-act="go" data-to="#/carpets"><div class="l">${sec("carpet")}</div><div class="v num" style="font-size:18px">${cp.washing} <span class="small muted">في الشغل</span></div><div class="small" style="color:var(--ok);font-weight:700">${cp.ready} جاهزة للتسليم</div></div>` : ""}
+      ${cp ? `<div class="stat" data-act="go" data-to="#/carpets"><div class="l">${sec("carpet")}</div><div class="v num">${cp.inside} <span class="small muted">في المكان</span></div><div class="small">${cp.washing} في الشغل · <b style="color:#7c3aed">${cp.ready} جاهزة</b></div></div>` : ""}
       ${can("payments") ? `<div class="stat ok"><div class="l">تم تحصيله اليوم</div><div class="v num">${num(collected)}</div><div class="small muted">${esc(S.settings.currency)}</div></div>` : ""}
     </div>
     <div class="chips" style="flex-wrap:wrap">${shortcuts.map(([h, l, b]) => `<a class="chip" href="${h}" style="color:var(--text)">${l}${b ? ` <b style="color:var(--bad)">· ${b}</b>` : ""}</a>`).join("")}</div>
@@ -1083,11 +1083,13 @@ async function viewJob(id) {
     </div>` : ""}
 
     <div class="card">
-      <div class="card-title"><h3>الخدمات وقطع الغيار</h3>${canItems ? `<button class="btn sm primary" data-act="addItem">${icon("plus", 'width="15" height="15"')} إضافة</button>` : ""}</div>
+      <div class="card-title"><h3>${isCarpet ? `السجاد (${items.length}) · في المكان ${items.filter((i) => (i.item_status || "received") !== "delivered").length}` : "الخدمات وقطع الغيار"}</h3><div class="btns">
+        ${isCarpet && can("jobs_edit") && !j.deleted_at && items.some((i) => (i.item_status || "received") !== "delivered") ? `<button class="btn sm ok" data-act="deliverPieces">تسليم سجاد</button>` : ""}
+        ${canItems ? `<button class="btn sm primary" data-act="addItem">${icon("plus", 'width="15" height="15"')} إضافة</button>` : ""}</div></div>
       ${items.length ? `<table class="items"><thead><tr><th>البيان</th><th>الكمية</th>${showMoney ? "<th>السعر</th><th style='text-align:end'>الإجمالي</th>" : ""}</tr></thead><tbody>
         ${items.map((it) => `<tr ${canItems ? `data-act="editItem" data-id="${it.id}" style="cursor:pointer"` : ""}>
           <td><div style="font-weight:600">${esc(it.description)}</div><div class="small muted">${isCarpet && it.width ? `${num(it.width)} × ${num(it.length)} م` : KINDS[it.kind]}</div>
-            ${isCarpet ? `<button class="badge ${it.item_status === "ready" ? "st-approved" : it.item_status === "delivered" ? "st-delivered" : "st-in_progress"}" style="border:0;cursor:pointer;margin-top:3px" data-act="istat" data-id="${it.id}">${ITEM_STATUS[it.item_status || "received"]}</button>` : ""}</td>
+            ${isCarpet ? `<div style="margin-top:4px">${pieceBtn(it, can("jobs_edit") && !j.deleted_at).replace('data-act="next"', 'data-act="istat"')}</div>` : ""}</td>
           <td class="num">${num(it.qty)}</td>${showMoney ? `<td class="num">${num(it.unit_price)}</td><td class="n num">${num(it.qty * it.unit_price)}</td>` : ""}</tr>`).join("")}
       </tbody></table>` : '<div class="muted small">لم تتم إضافة بنود بعد</div>'}
       ${showMoney ? `<div class="totals">
@@ -1140,14 +1142,15 @@ async function viewJob(id) {
     acts: { pick: async (el) => { await q(sb.from("job_orders").update({ offer_id: el.dataset.id, discount: Number(el.dataset.d) }).eq("id", id)); closeModal(); toast("تم تطبيق العرض"); reload(); } },
   });
   S.acts.offerOff = async () => { await q(sb.from("job_orders").update({ offer_id: null, discount: 0 }).eq("id", id)); reload(); };
-  S.acts.istat = async (el) => {
-    if (!canItems) return;
+  S.acts.istat = async (el, e) => {
+    e?.stopPropagation();
+    if (!can("jobs_edit")) return;
     const it = items.find((x) => x.id === el.dataset.id);
-    const order = Object.keys(ITEM_STATUS);
-    const nx = order[(order.indexOf(it.item_status || "received") + 1) % order.length];
-    await q(sb.from("job_items").update({ item_status: nx }).eq("id", it.id));
+    const r = await advancePiece(it);
+    if (r === null) return deliverPiecesModal(j, items, reload);
     reload();
   };
+  S.acts.deliverPieces = () => deliverPiecesModal(j, items, reload);
 
   // ------ actions
   S.acts.status = async (el) => {
@@ -2716,6 +2719,70 @@ async function commissionRows(jobs, from, to) {
 }
 
 
+// ---------------------------------------------------------------- carpet pieces: status button & partial delivery
+const PIECE_NEXT = { received: "washing", washing: "drying", drying: "ready", ready: "delivered" };
+function pieceBtn(i, canEdit) {
+  const s = i.item_status || "received";
+  const nx = PIECE_NEXT[s];
+  return `<button class="pst pst-${s}" ${canEdit && nx ? `data-act="next" data-id="${i.id}" title="نقل إلى: ${ITEM_STATUS[nx]}"` : "disabled"}>${ITEM_STATUS[s]}${s === "delivered" ? " ✓" : ""}</button>`;
+}
+async function advancePiece(it) {
+  const s = it.item_status || "received";
+  const nx = PIECE_NEXT[s];
+  if (!nx) return false;
+  if (nx === "delivered") return null; // delivery goes through the delivery sheet (payment choice)
+  await q(sb.from("job_items").update({ item_status: nx }).eq("id", it.id));
+  return true;
+}
+function deliverPiecesModal(j, its, onDone) {
+  const showMoney = can("prices_view");
+  const open = its.filter((i) => (i.item_status || "received") !== "delivered");
+  if (!open.length) return toast("كل السجاد تم تسليمه");
+  const val = (i) => Number(i.qty || 0) * Number(i.unit_price || 0);
+  modal({
+    title: `تسليم سجاد — أوردر #${j.number}`,
+    body: `<p class="small muted" style="margin-top:0">اختر السجاد الذي سيستلمه العميل الآن.</p>
+      ${open.map((i) => `<label class="check"><input type="checkbox" name="p_${i.id}" ${(i.item_status || "received") === "ready" ? "checked" : ""} data-v="${val(i)}">
+        <span style="flex:1"><b>${esc(i.description)}</b>${i.width ? ` <span class="small muted">${num(i.length)} × ${num(i.width)} م</span>` : ""}
+        <span class="small muted"> · ${ITEM_STATUS[i.item_status || "received"]}</span></span>${showMoney ? `<span class="num">${num(val(i))}</span>` : ""}</label>`).join("")}
+      ${showMoney ? `<div class="card" style="box-shadow:none;margin:12px 0;background:var(--bg)"><div style="display:flex;justify-content:space-between"><span>قيمة السجاد المختار</span><b class="num" id="dvSel">0</b></div>
+        <div style="display:flex;justify-content:space-between" class="small muted"><span>المتبقي على الأوردر كله</span><span class="num">${num(j.balance)}</span></div></div>` : ""}
+      ${can("payments") ? `<div class="seg" style="margin-bottom:12px"><button type="button" class="on" data-act="pm" data-v="now">تحصيل قيمتها الآن</button><button type="button" data-act="pm" data-v="later">على حساب الأوردر</button></div>
+        <input type="hidden" name="pay" value="now">
+        <div id="dvPay"><div class="grid2">${field("amount", "المبلغ المحصّل", "", { type: "number", attrs: 'id="dvAmt"' })}${selectField("method", "طريقة الدفع", S.settings.payMethods.map((x) => [x.id, x.label]), "cash")}</div></div>` : ""}`,
+    submit: "تأكيد التسليم",
+    acts: {
+      pm: (el) => {
+        $$("#modal [data-act=pm]").forEach((b) => b.classList.toggle("on", b === el));
+        $("#modal [name=pay]").value = el.dataset.v;
+        $("#dvPay").classList.toggle("hidden", el.dataset.v === "later");
+      },
+    },
+    onSubmit: async (fd) => {
+      const ids = open.filter((i) => fd.get(`p_${i.id}`) === "on").map((i) => i.id);
+      if (!ids.length) throw new Error("اختر سجادة واحدة على الأقل");
+      const names = open.filter((i) => ids.includes(i.id)).map((i) => i.description).join("، ");
+      const amount = Number(fd.get("amount") || 0);
+      if (fd.get("pay") === "now" && amount > 0) {
+        await q(sb.from("payments").insert({ job_id: j.id, customer_id: j.customer_id, amount, method: fd.get("method"), notes: `تسليم: ${names}` }));
+      }
+      await q(sb.from("job_items").update({ item_status: "delivered" }).in("id", ids));
+      const allDone = its.every((i) => ids.includes(i.id) || (i.item_status || "received") === "delivered");
+      if (allDone && j.status !== "delivered") await sb.from("job_orders").update({ status: "delivered" }).eq("id", j.id);
+      closeModal();
+      toast(allDone ? "تم تسليم الأوردر بالكامل" : `تم تسليم ${ids.length} — باقي ${open.length - ids.length} في المكان`);
+      onDone?.();
+    },
+  });
+  const upd = () => {
+    const sum = $$("#modal input[type=checkbox][name^=p_]").filter((c) => c.checked).reduce((a, c) => a + Number(c.dataset.v), 0);
+    if ($("#dvSel")) $("#dvSel").textContent = num(+sum.toFixed(2));
+    if ($("#dvAmt")) $("#dvAmt").value = Math.max(0, Math.min(sum, Number(j.balance))).toFixed(2).replace(/\.00$/, "");
+  };
+  $$("#modal input[type=checkbox][name^=p_]").forEach((c) => c.addEventListener("change", upd));
+  upd();
+}
+
 // ---------------------------------------------------------------- carpets board
 async function viewCarpets(_, params) {
   const m = page("السجاد", { fab: false, action: can("jobs_create") ? `<button class="btn primary sm" data-act="new">${icon("plus", 'width="16" height="16"')} أوردر سجاد</button>` : "" });
@@ -2733,8 +2800,13 @@ async function viewCarpets(_, params) {
   const list = jobs.filter((j) => (byJob[j.id] || []).some(match) || (F === "all" && !(byJob[j.id] || []).length));
   const showMoney = can("prices_view");
   const canEdit = can("jobs_edit");
-  const badge = (i) => `<button class="badge ${{ received: "st-new", washing: "st-in_progress", drying: "st-pending_approval", ready: "st-approved", delivered: "st-delivered" }[st(i)]}" style="border:0;cursor:${canEdit ? "pointer" : "default"}" data-act="next" data-id="${i.id}">${ITEM_STATUS[st(i)]}${canEdit && st(i) !== "delivered" ? " ←" : ""}</button>`;
+  const badge = (i) => pieceBtn(i, canEdit);
+  const inHouse = items.filter((i) => st(i) !== "delivered");
+  const inHouseArea = inHouse.reduce((a, i) => a + Number(i.qty || 0), 0);
+  const inHouseCust = new Set(inHouse.map((i) => jobs.find((j) => j.id === i.job_id)?.customer_id)).size;
   m.innerHTML = `
+    <div class="inhouse" data-act="f" data-v="active"><div><div style="font-weight:700">السجاد الموجود في المكان الآن</div>
+      <div class="small" style="opacity:.85">${num(+inHouseArea.toFixed(2))} م² · لعدد ${inHouseCust} عميل</div></div><div class="v num">${inHouse.length}</div></div>
     <div class="stats">
       <div class="stat" data-act="f" data-v="received"><div class="l">استلام (لم تبدأ)</div><div class="v num">${count("received")}</div></div>
       <div class="stat brand" data-act="f" data-v="washing"><div class="l">تحت الغسيل / التجفيف</div><div class="v num">${count("washing")}</div></div>
@@ -2748,15 +2820,18 @@ async function viewCarpets(_, params) {
       const its = byJob[j.id] || [];
       const area = its.reduce((a, i) => a + Number(i.qty || 0), 0);
       const allReady = its.length && its.every((i) => ["ready", "delivered"].includes(st(i))) && its.some((i) => st(i) === "ready");
+      const anyOpen = its.some((i) => st(i) !== "delivered");
+      const left = its.filter((i) => st(i) !== "delivered").length;
       return `<div class="card" data-q="${esc(normAr(`${j.customer_name} ${j.customer_phone} ${j.number}`))}" style="margin:0">
         <div class="card-title"><div><a href="#/job/${j.id}" style="font-weight:800">#${j.number} · ${esc(j.customer_name)}</a>
           <div class="small muted"><span dir="ltr">${esc(j.customer_phone || "")}</span> · ${fmtDate(j.created_at, false)} · ${its.length} قطعة · ${num(+area.toFixed(2))} م²</div>
+          ${anyOpen && left < its.length ? `<div class="small" style="color:var(--warn);font-weight:700">تم تسليم ${its.length - left} — باقي ${left} في المكان</div>` : ""}
           ${j.pickup_address ? `<div class="small muted">${esc(j.pickup_address)}</div>` : ""}</div>
           <div class="end">${statusBadge(j.status)}${showMoney ? `<div class="small num" style="margin-top:4px;font-weight:700">${money(j.total)}</div>${Number(j.balance) > 0.009 ? `<div class="small num" style="color:var(--bad)">متبقي ${num(j.balance)}</div>` : ""}` : ""}</div></div>
         <table class="items"><tbody>${its.map((i) => `<tr><td><b>${esc(i.description)}</b>${i.width ? `<div class="small muted">${num(i.length)} × ${num(i.width)} م = ${num(i.qty)} م²</div>` : ""}</td><td style="text-align:end">${badge(i)}</td></tr>`).join("") || '<tr><td class="muted small">لا توجد قطع</td></tr>'}</tbody></table>
         <div class="btns" style="margin-top:8px">
           ${allReady && j.customer_phone ? `<button class="btn sm" data-act="waReady" data-id="${j.id}">${icon("chat", 'width="15" height="15"')} إبلاغ العميل: جاهزة</button>` : ""}
-          ${allReady && canEdit ? `<button class="btn sm ok" data-act="deliver" data-id="${j.id}">تسليم الأوردر</button>` : ""}
+          ${anyOpen && canEdit && its.some((i) => st(i) === "ready") ? `<button class="btn sm ok" data-act="deliver" data-id="${j.id}">تسليم سجاد</button>` : ""}
           <a class="btn sm" href="#/job/${j.id}">التفاصيل</a></div>
       </div>`;
     }).join("") || '<div class="empty">لا توجد أوردرات في هذا التصنيف</div>'}</div>`;
@@ -2766,22 +2841,17 @@ async function viewCarpets(_, params) {
   S.acts.next = async (el) => {
     if (!canEdit) return;
     const it = items.find((x) => x.id === el.dataset.id);
-    const order = Object.keys(ITEM_STATUS);
-    const cur = st(it);
-    if (cur === "delivered") return;
-    await q(sb.from("job_items").update({ item_status: order[order.indexOf(cur) + 1] }).eq("id", it.id));
+    const r = await advancePiece(it);
+    if (r === null) return deliverPiecesModal(jobs.find((j) => j.id === it.job_id), byJob[it.job_id], () => viewCarpets(null, { f: F }));
     viewCarpets(null, { f: F });
   };
   S.acts.waReady = (el) => {
     const j = jobs.find((x) => x.id === el.dataset.id);
     openWa(j.customer_phone, `مرحباً ${j.customer_name}\nالسجاد الخاص بك (أوردر رقم ${j.number}) جاهز للتسليم من ${S.settings.appName}.${showMoney ? `\nالإجمالي: ${num(j.total)} ${S.settings.currency}${Number(j.balance) > 0.009 ? ` — المتبقي ${num(j.balance)}` : ""}` : ""}`);
   };
-  S.acts.deliver = async (el) => {
+  S.acts.deliver = (el) => {
     const j = jobs.find((x) => x.id === el.dataset.id);
-    if (showMoney && Number(j.balance) > 0.009 && !(await confirmBox(`متبقي على العميل ${money(j.balance)}. تسليم على أي حال؟`, { ok: "تسليم", danger: false }))) return;
-    await q(sb.from("job_items").update({ item_status: "delivered" }).eq("job_id", j.id));
-    if (!["delivered"].includes(j.status)) await sb.from("job_orders").update({ status: "delivered" }).eq("id", j.id);
-    toast("تم تسليم الأوردر"); viewCarpets(null, { f: F });
+    deliverPiecesModal(j, byJob[j.id] || [], () => viewCarpets(null, { f: F }));
   };
 }
 
