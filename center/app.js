@@ -457,7 +457,7 @@ const ROUTES = [
   [/^more$/, viewMore], [/^settings$/, viewSettings], [/^services$/, viewServices], [/^techs$/, viewTechs],
   [/^users$/, viewUsers], [/^trash$/, viewTrash], [/^audit$/, viewAudit],
   [/^subs$/, viewSubs], [/^sub\/([\w-]+)$/, viewSub], [/^bookings$/, viewBookings], [/^queue$/, viewQueue],
-  [/^offers$/, viewOffers], [/^shift$/, viewShift], [/^stock$/, viewStock],
+  [/^offers$/, viewOffers], [/^shift$/, viewShift], [/^stock$/, viewStock], [/^carpets$/, viewCarpets],
 ];
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, "");
@@ -527,6 +527,13 @@ async function viewHome() {
   const maintToday = todayJobs.filter((j) => j.section === "maint").length;
   const collected = paidToday.filter((p) => p.method !== "wallet").reduce((s, p) => s + Number(p.amount), 0);
   const subsLeft = subsToday.length - new Set(visitsToday.map((v) => v.subscription_id)).size;
+  let cp = null;
+  if (S.settings.carpetEnabled) {
+    const cj = await q(sb.from("job_orders").select("id").eq("section", "carpet").is("deleted_at", null).not("status", "in", "(cancelled,rejected)").order("created_at", { ascending: false }).limit(400)).catch(() => []);
+    const ci = cj.length ? await q(sb.from("job_items").select("item_status").in("job_id", cj.map((x) => x.id))).catch(() => []) : [];
+    const k = (x) => x.item_status || "received";
+    cp = { washing: ci.filter((x) => ["received", "washing", "drying"].includes(k(x))).length, ready: ci.filter((x) => k(x) === "ready").length };
+  }
   const shortcuts = [
     ["#/subs", "جدول الاشتراكات", subsToday.length ? `${Math.max(0, subsLeft)} متبقي من ${subsToday.length}` : ""],
     (can("bookings") || can("jobs_create")) && ["#/bookings", "الحجوزات", newBk ? `${newBk} جديد` : ""],
@@ -540,6 +547,7 @@ async function viewHome() {
       <div class="stat brand" data-act="go" data-to="#/jobs"><div class="l">أوامر اليوم</div><div class="v num">${todayJobs.length}</div><div class="small muted">${secList().map((x) => `${sec(x)} ${todayJobs.filter((j) => j.section === x).length}`).join(" · ")}</div></div>
       <div class="stat" data-act="go" data-to="#/jobs"><div class="l">جارية الآن</div><div class="v num">${open.length}</div></div>
       ${can("jobs_approve") ? `<div class="stat warn" data-act="pend"><div class="l">بانتظار اعتمادك</div><div class="v num">${pend}</div></div>` : ""}
+      ${cp ? `<div class="stat" data-act="go" data-to="#/carpets"><div class="l">${sec("carpet")}</div><div class="v num" style="font-size:18px">${cp.washing} <span class="small muted">في الشغل</span></div><div class="small" style="color:var(--ok);font-weight:700">${cp.ready} جاهزة للتسليم</div></div>` : ""}
       ${can("payments") ? `<div class="stat ok"><div class="l">تم تحصيله اليوم</div><div class="v num">${num(collected)}</div><div class="small muted">${esc(S.settings.currency)}</div></div>` : ""}
     </div>
     <div class="chips" style="flex-wrap:wrap">${shortcuts.map(([h, l, b]) => `<a class="chip" href="${h}" style="color:var(--text)">${l}${b ? ` <b style="color:var(--bad)">· ${b}</b>` : ""}</a>`).join("")}</div>
@@ -1555,6 +1563,7 @@ async function viewMore() {
     ["#/subs", "الاشتراكات وجدول اليوم", "غسيل العمارات والكمبوندات، الباقات، ملصقات QR"],
     (can("bookings") || can("jobs_create")) && ["#/bookings", "الحجوزات", "حجوزات العملاء من الرابط أو التليفون"],
     ["#/queue", "شاشة الطابور", "ترتيب السيارات ووقت الانتظار"],
+    S.settings.carpetEnabled && ["#/carpets", sec("carpet"), "كل أوردرات السجاد وحالة كل قطعة"],
     (can("offers") || can("customers_view")) && ["#/offers", "العروض والعملاء الغائبين", "رسائل واتساب لمن لم يزرنا من فترة"],
     can("payments") && ["#/shift", "الوردية وتقفيل الخزنة", "مطابقة الدرج مع المسجل"],
     (can("stock") || can("prices_view")) && ["#/stock", "المخزن", "المستهلكات وقطع الغيار وتكلفة الغسلة"],
@@ -2704,6 +2713,76 @@ async function commissionRows(jobs, from, to) {
   });
   visits.forEach((v) => { const t = S.techs.find((x) => x.id === v.technician_id); if (!t) return; const r = get(t); r.visits++; r.commission += Number(t.visit_rate || 0); });
   return [...map.values()].sort((a, b) => b.commission - a.commission);
+}
+
+
+// ---------------------------------------------------------------- carpets board
+async function viewCarpets(_, params) {
+  const m = page("السجاد", { fab: false, action: can("jobs_create") ? `<button class="btn primary sm" data-act="new">${icon("plus", 'width="16" height="16"')} أوردر سجاد</button>` : "" });
+  const F = params.f || S.cpF || "active";
+  S.cpF = F;
+  const jobs = await q(sb.from("jobs_v").select("*").eq("section", "carpet").is("deleted_at", null).not("status", "in", "(cancelled,rejected)").order("created_at", { ascending: false }).limit(400));
+  const items = jobs.length ? await fetchAll(() => sb.from("job_items").select("*").in("job_id", jobs.map((j) => j.id)).order("created_at")) : [];
+  const byJob = {};
+  items.forEach((i) => (byJob[i.job_id] = byJob[i.job_id] || []).push(i));
+  const st = (i) => i.item_status || "received";
+  const count = (k) => items.filter((i) => (k === "washing" ? ["washing", "drying"].includes(st(i)) : st(i) === k)).length;
+  const chips = [["active", "لم تُسلَّم", items.filter((i) => st(i) !== "delivered").length], ["received", "استلام", count("received")], ["washing", "تحت الغسيل/التجفيف", count("washing")],
+    ["ready", "جاهزة للتسليم", count("ready")], ["delivered", "تم التسليم", count("delivered")], ["all", "الكل", items.length]];
+  const match = (i) => F === "all" ? true : F === "active" ? st(i) !== "delivered" : F === "washing" ? ["washing", "drying"].includes(st(i)) : st(i) === F;
+  const list = jobs.filter((j) => (byJob[j.id] || []).some(match) || (F === "all" && !(byJob[j.id] || []).length));
+  const showMoney = can("prices_view");
+  const canEdit = can("jobs_edit");
+  const badge = (i) => `<button class="badge ${{ received: "st-new", washing: "st-in_progress", drying: "st-pending_approval", ready: "st-approved", delivered: "st-delivered" }[st(i)]}" style="border:0;cursor:${canEdit ? "pointer" : "default"}" data-act="next" data-id="${i.id}">${ITEM_STATUS[st(i)]}${canEdit && st(i) !== "delivered" ? " ←" : ""}</button>`;
+  m.innerHTML = `
+    <div class="stats">
+      <div class="stat" data-act="f" data-v="received"><div class="l">استلام (لم تبدأ)</div><div class="v num">${count("received")}</div></div>
+      <div class="stat brand" data-act="f" data-v="washing"><div class="l">تحت الغسيل / التجفيف</div><div class="v num">${count("washing")}</div></div>
+      <div class="stat ok" data-act="f" data-v="ready"><div class="l">جاهزة للتسليم</div><div class="v num">${count("ready")}</div></div>
+      <div class="stat" data-act="f" data-v="delivered"><div class="l">تم التسليم</div><div class="v num">${count("delivered")}</div></div>
+    </div>
+    <div class="search">${icon("search")}<input class="input" id="cpQ" placeholder="بحث بالاسم أو التليفون أو رقم الأوردر"></div>
+    <div class="chips">${chips.map(([v, l, n]) => `<button class="chip ${F === v ? "on" : ""}" data-act="f" data-v="${v}">${l} (${n})</button>`).join("")}</div>
+    ${canEdit ? '<p class="small muted" style="margin:0 0 8px">اضغط على حالة أي سجادة لنقلها للمرحلة التالية: استلام ← غسيل ← تجفيف ← جاهزة ← تم التسليم.</p>' : ""}
+    <div class="list" id="cpL">${list.map((j) => {
+      const its = byJob[j.id] || [];
+      const area = its.reduce((a, i) => a + Number(i.qty || 0), 0);
+      const allReady = its.length && its.every((i) => ["ready", "delivered"].includes(st(i))) && its.some((i) => st(i) === "ready");
+      return `<div class="card" data-q="${esc(normAr(`${j.customer_name} ${j.customer_phone} ${j.number}`))}" style="margin:0">
+        <div class="card-title"><div><a href="#/job/${j.id}" style="font-weight:800">#${j.number} · ${esc(j.customer_name)}</a>
+          <div class="small muted"><span dir="ltr">${esc(j.customer_phone || "")}</span> · ${fmtDate(j.created_at, false)} · ${its.length} قطعة · ${num(+area.toFixed(2))} م²</div>
+          ${j.pickup_address ? `<div class="small muted">${esc(j.pickup_address)}</div>` : ""}</div>
+          <div class="end">${statusBadge(j.status)}${showMoney ? `<div class="small num" style="margin-top:4px;font-weight:700">${money(j.total)}</div>${Number(j.balance) > 0.009 ? `<div class="small num" style="color:var(--bad)">متبقي ${num(j.balance)}</div>` : ""}` : ""}</div></div>
+        <table class="items"><tbody>${its.map((i) => `<tr><td><b>${esc(i.description)}</b>${i.width ? `<div class="small muted">${num(i.length)} × ${num(i.width)} م = ${num(i.qty)} م²</div>` : ""}</td><td style="text-align:end">${badge(i)}</td></tr>`).join("") || '<tr><td class="muted small">لا توجد قطع</td></tr>'}</tbody></table>
+        <div class="btns" style="margin-top:8px">
+          ${allReady && j.customer_phone ? `<button class="btn sm" data-act="waReady" data-id="${j.id}">${icon("chat", 'width="15" height="15"')} إبلاغ العميل: جاهزة</button>` : ""}
+          ${allReady && canEdit ? `<button class="btn sm ok" data-act="deliver" data-id="${j.id}">تسليم الأوردر</button>` : ""}
+          <a class="btn sm" href="#/job/${j.id}">التفاصيل</a></div>
+      </div>`;
+    }).join("") || '<div class="empty">لا توجد أوردرات في هذا التصنيف</div>'}</div>`;
+  $("#cpQ").addEventListener("input", (e) => { const t = normAr(e.target.value); $$("#cpL > .card").forEach((c) => (c.style.display = !t || c.dataset.q.includes(t) ? "" : "none")); });
+  S.acts.f = (el) => (location.hash = `#/carpets?f=${el.dataset.v}`);
+  S.acts.new = () => { S.lastSection = "carpet"; localStorage.setItem("sc_section", "carpet"); location.hash = "#/new"; };
+  S.acts.next = async (el) => {
+    if (!canEdit) return;
+    const it = items.find((x) => x.id === el.dataset.id);
+    const order = Object.keys(ITEM_STATUS);
+    const cur = st(it);
+    if (cur === "delivered") return;
+    await q(sb.from("job_items").update({ item_status: order[order.indexOf(cur) + 1] }).eq("id", it.id));
+    viewCarpets(null, { f: F });
+  };
+  S.acts.waReady = (el) => {
+    const j = jobs.find((x) => x.id === el.dataset.id);
+    openWa(j.customer_phone, `مرحباً ${j.customer_name}\nالسجاد الخاص بك (أوردر رقم ${j.number}) جاهز للتسليم من ${S.settings.appName}.${showMoney ? `\nالإجمالي: ${num(j.total)} ${S.settings.currency}${Number(j.balance) > 0.009 ? ` — المتبقي ${num(j.balance)}` : ""}` : ""}`);
+  };
+  S.acts.deliver = async (el) => {
+    const j = jobs.find((x) => x.id === el.dataset.id);
+    if (showMoney && Number(j.balance) > 0.009 && !(await confirmBox(`متبقي على العميل ${money(j.balance)}. تسليم على أي حال؟`, { ok: "تسليم", danger: false }))) return;
+    await q(sb.from("job_items").update({ item_status: "delivered" }).eq("job_id", j.id));
+    if (!["delivered"].includes(j.status)) await sb.from("job_orders").update({ status: "delivered" }).eq("id", j.id);
+    toast("تم تسليم الأوردر"); viewCarpets(null, { f: F });
+  };
 }
 
 // ---------------------------------------------------------------- start
