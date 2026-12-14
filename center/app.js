@@ -834,7 +834,41 @@ function carActions(car, refresh, carJobs) {
 async function viewNewJob(_, params) {
   if (!can("jobs_create")) throw new Error("ليس لديك صلاحية إنشاء أوامر شغل");
   const m = page("أمر شغل جديد", { back: true });
-  const st = { section: S.lastSection, customer: null, carId: params.car || null, picks: new Set() };
+  const st = { section: S.lastSection, customer: null, carId: params.car || null, picks: new Set(), carpets: [] };
+  const carpetSvcs = () => S.services.filter((s) => s.active && s.section === "carpet");
+  const defPrice = () => S.settings.carpetPrice || carpetSvcs()[0]?.price || "";
+  const newCarpet = () => ({ length: "", width: "", price: defPrice(), service_id: carpetSvcs()[0]?.id || "", file: null });
+  // keep typed values when the form is redrawn (add/remove a carpet)
+  const syncCarpets = () => $$("[data-cp]", m).forEach((el) => { const i = Number(el.dataset.i); if (st.carpets[i]) st.carpets[i][el.dataset.cp] = el.value; });
+  const carpetCard = () => {
+    const showMoney = can("prices_view");
+    const svcs = carpetSvcs();
+    return `<div class="card-title" style="margin-top:4px"><h3>السجاد (${st.carpets.length})</h3><button type="button" class="btn sm primary" data-act="addCarpet">${icon("plus", 'width="15" height="15"')} سجادة</button></div>
+      ${st.carpets.map((c, i) => `<div class="card" style="box-shadow:none;background:var(--bg)">
+        <div class="card-title"><b>سجادة ${i + 1}</b>${st.carpets.length > 1 ? `<button type="button" class="icon-btn" data-act="delCarpet" data-i="${i}">${icon("trash")}</button>` : ""}</div>
+        ${svcs.length > 1 ? `<div class="field"><label>النوع</label><select class="input" data-cp="service_id" data-i="${i}">${svcs.map((x) => `<option value="${x.id}" ${x.id === c.service_id ? "selected" : ""}>${esc(x.name)}${x.price != null && showMoney ? ` (${num(x.price)}/م²)` : ""}</option>`).join("")}</select></div>` : ""}
+        <div class="grid2">
+          <div class="field"><label>الطول (م)</label><input class="input" type="number" step="any" inputmode="decimal" data-cp="length" data-i="${i}" value="${esc(c.length)}"></div>
+          <div class="field"><label>العرض (م)</label><input class="input" type="number" step="any" inputmode="decimal" data-cp="width" data-i="${i}" value="${esc(c.width)}"></div>
+          ${showMoney ? `<div class="field"><label>سعر المتر</label><input class="input" type="number" step="any" inputmode="decimal" data-cp="price" data-i="${i}" value="${esc(c.price)}"></div>` : ""}
+          <div class="field"><label>صورة السجادة</label><label class="btn ${c.file ? "ok" : ""}" style="justify-content:center">${icon("camera", 'width="17" height="17"')} ${c.file ? "تم اختيار صورة ✓" : "إضافة صورة"}<input type="file" accept="image/*" hidden data-cpfile="${i}"></label></div>
+        </div>
+        <div class="small" id="cpSum${i}"></div>
+      </div>`).join("")}
+      <div id="cpTotal" style="font-weight:800;margin-bottom:8px"></div>`;
+  };
+  const updateCarpetTotals = () => {
+    const showMoney = can("prices_view");
+    let area = 0, total = 0;
+    st.carpets.forEach((c, i) => {
+      const a = Number(c.length) * Number(c.width) || 0, t = a * (Number(c.price) || 0);
+      area += a; total += t;
+      const el = $(`#cpSum${i}`);
+      if (el) el.textContent = a ? `المساحة ${num(+a.toFixed(2))} م²${showMoney ? ` · ${num(+t.toFixed(2))} ${S.settings.currency}` : ""}` : "";
+    });
+    const tt = $("#cpTotal");
+    if (tt) tt.textContent = area ? `الإجمالي: ${num(+area.toFixed(2))} م²${showMoney ? ` · ${num(+total.toFixed(2))} ${S.settings.currency}` : ""}` : "";
+  };
   if (params.customer) {
     st.customer = await q(sb.from("customers").select("*, cars(*)").eq("id", params.customer).single());
   }
@@ -847,24 +881,40 @@ async function viewNewJob(_, params) {
       <div class="card"><h3>القسم</h3><div class="seg">${secList().map((s) => `<button data-act="sec" data-v="${s}" class="${st.section === s ? "on" : ""}">${sec(s)}</button>`).join("")}</div></div>
       <div class="card"><div class="card-title"><h3>العميل</h3>${st.customer ? `<button class="btn sm ghost" data-act="clearCust">تغيير</button>` : ""}</div>
         ${st.customer ? `<div class="t" style="font-weight:700">${esc(st.customer.name)}</div><div class="small muted"><span dir="ltr">${esc(st.customer.phone || "")}</span> ${addrLine(st.customer)}</div>
-          <div class="divider"></div><h3>السيارة</h3>
+          ${st.section === "carpet" ? "" : `<div class="divider"></div><h3>السيارة</h3>
           <div class="list">${cars.map((x) => `<label class="check"><input type="radio" name="car" value="${x.id}" ${st.carId === x.id ? "checked" : ""}> ${carLine(x) || "سيارة"}</label>`).join("") || '<div class="muted small">لا توجد سيارات مسجلة</div>'}</div>
-          ${can("customers_edit") ? `<button class="btn sm" style="margin-top:8px" data-act="addCar">${icon("plus", 'width="15" height="15"')} سيارة جديدة</button>` : ""}`
+          ${can("customers_edit") ? `<button class="btn sm" style="margin-top:8px" data-act="addCar">${icon("plus", 'width="15" height="15"')} سيارة جديدة</button>` : ""}`}`
         : `<div class="search">${icon("search")}<input class="input" id="custQ" placeholder="ابحث بالاسم أو التليفون أو اللوحة" autocomplete="off"></div>
           <div class="list" id="custRes"></div>
           ${can("customers_edit") ? `<button class="btn block" style="margin-top:10px" data-act="newCust">${icon("plus", 'width="16" height="16"')} عميل جديد</button>` : ""}`}
       </div>
       ${st.customer ? `<form class="card" id="jobForm">
+        ${st.section === "carpet" ? carpetCard() : ""}
         <h3>التفاصيل</h3>
-        <div class="grid2">${field("odometer", "العداد (كم)", "", { type: "number" })}
+        <div class="grid2">${st.section === "carpet" ? "" : field("odometer", "العداد (كم)", "", { type: "number" })}
           ${selectField("technician_id", "الفني (اختياري)", [["", "— بدون —"], ...techs.map((t) => [t.id, t.name])])}</div>
         ${field("technician_name", "أو اكتب اسم الفني", "", { ph: "لو الفني غير موجود في القائمة" })}
         ${field("complaint", st.section === "maint" ? "شكوى العميل / المطلوب" : "المطلوب", "", { type: "textarea" })}
         ${st.section === "carpet" ? field("pickup_address", "عنوان الاستلام / التوصيل (اختياري)", [st.customer.address_text, addrLine(st.customer).replace(/<[^>]+>/g, "")].filter(Boolean)[0] || "") : ""}
-        ${svcs.length ? `<h3 style="margin-top:6px">اختيار سريع للخدمات</h3><div class="chips" style="flex-wrap:wrap">${svcs.map((s) => `<button type="button" class="chip ${st.picks.has(s.id) ? "on" : ""}" data-act="pick" data-id="${s.id}">${esc(s.name)}${s.price != null && can("prices_view") ? ` · ${num(s.price)}` : ""}</button>`).join("")}</div>` : ""}
+        ${svcs.length && st.section !== "carpet" ? `<h3 style="margin-top:6px">اختيار سريع للخدمات</h3><div class="chips" style="flex-wrap:wrap">${svcs.map((s) => `<button type="button" class="chip ${st.picks.has(s.id) ? "on" : ""}" data-act="pick" data-id="${s.id}">${esc(s.name)}${s.price != null && can("prices_view") ? ` · ${num(s.price)}` : ""}</button>`).join("")}</div>` : ""}
         <button class="btn primary block" type="submit" style="margin-top:8px">إنشاء أمر الشغل</button>
       </form>` : ""}`;
     $$("input[name=car]", m).forEach((r) => r.addEventListener("change", () => (st.carId = r.value)));
+    $$("[data-cp]", m).forEach((el) => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => {
+      const c = st.carpets[Number(el.dataset.i)];
+      c[el.dataset.cp] = el.value;
+      if (el.dataset.cp === "service_id") {
+        const sv = carpetSvcs().find((x) => x.id === el.value);
+        if (sv?.price != null) { c.price = sv.price; const pi = $(`[data-cp=price][data-i="${el.dataset.i}"]`, m); if (pi) pi.value = sv.price; }
+      }
+      updateCarpetTotals();
+    }));
+    $$("[data-cpfile]", m).forEach((el) => el.addEventListener("change", () => {
+      const i = Number(el.dataset.cpfile);
+      st.carpets[i].file = el.files[0] || null;
+      syncCarpets(); render();
+    }));
+    updateCarpetTotals();
     const inp = $("#custQ");
     if (inp) {
       inp.focus();
@@ -882,11 +932,36 @@ async function viewNewJob(_, params) {
       const btn = $("button[type=submit]", form); btn.disabled = true;
       try {
         const f = fdObj(new FormData(form));
+        const isCarpet = st.section === "carpet";
+        if (isCarpet) {
+          syncCarpets();
+          if (!st.carpets.some((c) => Number(c.length) > 0 && Number(c.width) > 0)) throw new Error("اكتب طول وعرض سجادة واحدة على الأقل");
+        }
         const job = await q(sb.from("job_orders").insert({
-          section: st.section, customer_id: st.customer.id, car_id: st.carId, odometer: numOrNull(f.odometer),
+          section: st.section, customer_id: st.customer.id, car_id: isCarpet ? null : st.carId, odometer: isCarpet ? null : numOrNull(f.odometer),
           technician_id: nul(f.technician_id), technician_name: nul(f.technician_name), complaint: nul(f.complaint), pickup_address: nul(f.pickup_address),
         }).select().single());
         const items = S.services.filter((s) => st.picks.has(s.id)).map((s) => ({ job_id: job.id, kind: "service", service_id: s.id, description: s.name, qty: 1, unit_price: s.price || 0, ...(st.section === "carpet" ? { item_status: "received" } : {}) }));
+        if (isCarpet) {
+          let n = 0;
+          for (const c of st.carpets) {
+            const L = Number(c.length), W = Number(c.width);
+            if (!(L > 0 && W > 0)) continue;
+            n++;
+            const sv = carpetSvcs().find((x) => x.id === c.service_id);
+            items.push({ job_id: job.id, kind: "service", service_id: sv?.id || null, description: `سجادة ${n}${sv && carpetSvcs().length > 1 ? " — " + sv.name : ""}`,
+              length: L, width: W, qty: +(L * W).toFixed(2), unit_price: Number(c.price) || 0, item_status: "received" });
+            if (c.file) {
+              try {
+                const blob = await compressImage(c.file);
+                const path = `${S.center.id}/${job.id}/${crypto.randomUUID()}.jpg`;
+                const { error } = await sb.storage.from("photos").upload(path, blob, { contentType: "image/jpeg" });
+                if (error) throw error;
+                await q(sb.from("job_photos").insert({ job_id: job.id, path, stage: "before", caption: `سجادة ${n}` }));
+              } catch (pe) { fail(pe); }
+            }
+          }
+        }
         if (items.length) await q(sb.from("job_items").insert(items));
         if (job.odometer && st.carId) sb.from("cars").update({ odometer: job.odometer }).eq("id", st.carId).then(() => {});
         localStorage.setItem("sc_section", st.section); S.lastSection = st.section;
@@ -895,7 +970,10 @@ async function viewNewJob(_, params) {
       } catch (er) { fail(er); btn.disabled = false; }
     });
   };
-  S.acts.sec = (el) => { st.section = el.dataset.v; st.picks.clear(); render(); };
+  S.acts.sec = (el) => { st.section = el.dataset.v; st.picks.clear(); if (st.section === "carpet" && !st.carpets.length) st.carpets.push(newCarpet()); render(); };
+  S.acts.addCarpet = () => { syncCarpets(); st.carpets.push(newCarpet()); render(); };
+  S.acts.delCarpet = (el) => { syncCarpets(); st.carpets.splice(Number(el.dataset.i), 1); render(); };
+  if (st.section === "carpet") st.carpets.push(newCarpet());
   S.acts.selCust = async (el) => { st.customer = await q(sb.from("customers").select("*, cars(*)").eq("id", el.dataset.id).single()); st.carId = null; render(); };
   S.acts.clearCust = () => { st.customer = null; st.carId = null; render(); };
   S.acts.pick = (el) => { const id = el.dataset.id; st.picks.has(id) ? st.picks.delete(id) : st.picks.add(id); el.classList.toggle("on"); };
@@ -942,11 +1020,11 @@ async function viewJob(id) {
     const { data } = await sb.storage.from("photos").createSignedUrls(photos.map((p) => p.path), 3600);
     (data || []).forEach((d) => { if (d.signedUrl) urls[d.path] = d.signedUrl; });
   }
-  const phTile = (p) => `<div class="ph" data-act="photo" data-id="${p.id}"><img loading="lazy" src="${esc(urls[p.path] || "")}" alt=""><span class="tag">${{ before: "قبل", after: "بعد", inspection: "فحص" }[p.stage] || "أخرى"}</span></div>`;
+  const phTile = (p) => `<div class="ph" data-act="photo" data-id="${p.id}"><img loading="lazy" src="${esc(urls[p.path] || "")}" alt=""><span class="tag">${p.caption ? esc(p.caption) : { before: "قبل", after: "بعد", inspection: "فحص" }[p.stage] || "أخرى"}</span></div>`;
   const wa = waPhone(j.customer_phone);
   const today = ymd(new Date());
   const [loy, wbal, offers] = await Promise.all([
-    j.loyalty_free ? null : loyaltyInfo(j.customer_id, j.id).catch(() => null),
+    j.loyalty_free || !(S.settings.loyalty?.sections || ["wash"]).includes(j.section) ? null : loyaltyInfo(j.customer_id, j.id).catch(() => null),
     can("payments") ? walletBalance(j.customer_id).catch(() => 0) : 0,
     canInfo ? q(sb.from("offers").select("*").is("deleted_at", null).eq("active", true)).then((r) => r.filter((o) => (!o.section || o.section === j.section) && (!o.starts_on || o.starts_on <= today) && (!o.ends_on || o.ends_on >= today))).catch(() => []) : [],
   ]);
@@ -961,7 +1039,7 @@ async function viewJob(id) {
       <div class="card-title"><div style="display:flex;gap:6px;flex-wrap:wrap">${statusBadge(j.status)} ${secBadge(j.section)}</div>
         ${canInfo ? `<button class="icon-btn" data-act="editInfo">${icon("edit")}</button>` : ""}</div>
       <div style="font-weight:700;font-size:17px"><a href="#/customer/${j.customer_id}">${esc(j.customer_name)}</a></div>
-      <div class="small">${j.plate || j.make ? icon("car", 'width="15" height="15" style="vertical-align:-3px"') + " " + carLine(j) : '<span class="muted">بدون سيارة محددة</span>'}</div>
+      <div class="small">${j.section === "carpet" && !j.plate ? "" : j.plate || j.make ? icon("car", 'width="15" height="15" style="vertical-align:-3px"') + " " + carLine(j) : '<span class="muted">بدون سيارة محددة</span>'}</div>
       <div class="small muted">${[j.phase && `${lbl("phase")} ${esc(j.phase)}`, j.building && `${lbl("building")} ${esc(j.building)}`, j.floor && `${lbl("floor")} ${esc(j.floor)}`, j.apartment && `${lbl("apartment")} ${esc(j.apartment)}`].filter(Boolean).join(" · ")}</div>
       <div class="divider"></div>
       <dl class="kv">
@@ -1094,8 +1172,8 @@ async function viewJob(id) {
     modal({
       title: "تعديل بيانات الأمر",
       body: `${selectField("section", "القسم", secList().map((x) => [x, S.settings.sections[x]]), j.section)}
-        ${selectField("car_id", "السيارة", [["", "— بدون —"], ...cars.map((c) => [c.id, [c.plate, c.make, c.model].filter(Boolean).join(" ") || "سيارة"])], j.car_id)}
-        <div class="grid2">${field("odometer", "العداد", j.odometer, { type: "number" })}
+        ${j.section === "carpet" ? "" : selectField("car_id", "السيارة", [["", "— بدون —"], ...cars.map((c) => [c.id, [c.plate, c.make, c.model].filter(Boolean).join(" ") || "سيارة"])], j.car_id)}
+        <div class="grid2">${j.section === "carpet" ? "" : field("odometer", "العداد", j.odometer, { type: "number" })}
           ${selectField("technician_id", "الفني", [["", "— بدون —"], ...techs.map((t) => [t.id, t.name])], j.technician_id)}</div>
         ${field("technician_name", "أو اكتب اسم الفني", j.technician_name)}
         ${field("complaint", "المطلوب / الشكوى", j.complaint, { type: "textarea" })}
@@ -1104,7 +1182,7 @@ async function viewJob(id) {
       onSubmit: async (fd) => {
         const f = fdObj(fd);
         await q(sb.from("job_orders").update({
-          section: f.section, car_id: nul(f.car_id), odometer: numOrNull(f.odometer), technician_id: nul(f.technician_id),
+          section: f.section, car_id: j.section === "carpet" ? j.car_id : nul(f.car_id), odometer: j.section === "carpet" ? j.odometer : numOrNull(f.odometer), technician_id: nul(f.technician_id),
           technician_name: nul(f.technician_name), complaint: nul(f.complaint), notes: nul(f.notes), pickup_address: nul(f.pickup_address),
         }).eq("id", id));
         closeModal(); toast("تم الحفظ"); reload();
@@ -1124,8 +1202,8 @@ async function viewJob(id) {
 
   const itemModal = async (it) => {
     const isNew = !it;
-    it = it || { kind: "service", qty: 1 };
     const svcs = S.services.filter((x) => x.active && x.section === j.section);
+    it = it || (isCarpet ? { kind: "service", qty: "", description: `سجادة ${items.length + 1}`, unit_price: S.settings.carpetPrice || svcs[0]?.price || "", service_id: svcs[0]?.id } : { kind: "service", qty: 1 });
     const parts = await q(sb.from("stock_v").select("id,name,unit,sale_price,unit_cost,on_hand").is("deleted_at", null).eq("active", true).eq("kind", "part").order("name")).catch(() => []);
     modal({
       title: isNew ? "إضافة بند" : "تعديل بند",
@@ -1137,6 +1215,7 @@ async function viewJob(id) {
         ${isCarpet ? `<div class="grid2">${field("width", "العرض (م)", it.width ?? "", { type: "number", attrs: 'id="wIn"' })}${field("length", "الطول (م)", it.length ?? "", { type: "number", attrs: 'id="lIn"' })}</div>` : ""}
         <div class="grid2">${field("qty", isCarpet ? "المساحة م² (أو العدد)" : "الكمية", it.qty, { type: "number", attrs: 'id="qtyIn"' })}
           ${showMoney ? field("unit_price", isCarpet ? "السعر للمتر / للوحدة" : "سعر الوحدة", it.unit_price ?? "", { type: "number", attrs: 'id="priceIn"' }) : ""}</div>
+        ${isCarpet && isNew ? `<div class="field"><label>صورة السجادة (اختياري)</label><input class="input" type="file" accept="image/*" id="cpImg"></div>` : ""}
         ${showMoney && approver ? field("unit_cost", "تكلفة الوحدة (اختياري — تُحسب تلقائياً من المخزن)", it.unit_cost ?? "", { type: "number" }) : ""}
         ${!isNew ? `<button type="button" class="btn danger block" style="margin-bottom:10px" data-act="delItem">${icon("trash", 'width="16" height="16"')} حذف البند</button>` : ""}`,
       acts: {
@@ -1151,8 +1230,15 @@ async function viewJob(id) {
         if (isCarpet) { rec.width = numOrNull(f.width); rec.length = numOrNull(f.length); if (isNew) rec.item_status = "received"; }
         if (showMoney) rec.unit_price = Number(f.unit_price || 0);
         if ("unit_cost" in f) rec.unit_cost = numOrNull(f.unit_cost);
+        const img = $("#cpImg")?.files?.[0];
         if (isNew) await q(sb.from("job_items").insert({ ...rec, job_id: id, unit_price: rec.unit_price ?? 0 }));
         else await q(sb.from("job_items").update(rec).eq("id", it.id));
+        if (img) {
+          const path = `${j.center_id}/${id}/${crypto.randomUUID()}.jpg`;
+          const { error } = await sb.storage.from("photos").upload(path, await compressImage(img), { contentType: "image/jpeg" });
+          if (error) throw error;
+          await q(sb.from("job_photos").insert({ job_id: id, path, stage: "before", caption: rec.description }));
+        }
         closeModal(); reload();
       },
     });
@@ -1522,7 +1608,8 @@ async function viewSettings() {
       </div>
       <div class="card"><h3>أسماء الأقسام</h3>
         <div class="grid2">${field("sec_maint", "قسم 1", st.sections.maint)}${field("sec_wash", "قسم 2", st.sections.wash)}${field("sec_carpet", "قسم 3", st.sections.carpet)}</div>
-        <label class="check"><input type="checkbox" name="carpetEnabled" ${st.carpetEnabled ? "checked" : ""}> تفعيل قسم غسيل السجاد</label></div>
+        <label class="check"><input type="checkbox" name="carpetEnabled" ${st.carpetEnabled ? "checked" : ""}> تفعيل قسم غسيل السجاد</label>
+        ${field("carpetPrice", "سعر متر السجاد الافتراضي", st.carpetPrice ?? "", { type: "number" })}</div>
       <div class="card"><h3>كارت الولاء</h3>
         <label class="check"><input type="checkbox" name="loy_enabled" ${st.loyalty.enabled ? "checked" : ""}> تفعيل كارت الولاء (يعمل تلقائياً على رقم العميل)</label>
         ${field("loy_every", "كل كم زيارة تكون واحدة مجانية؟ (مثال 10 = التاسعة مدفوعة والعاشرة مجاناً)", st.loyalty.every, { type: "number" })}
@@ -1567,6 +1654,7 @@ async function viewSettings() {
     const f = fdObj(fd);
     const secs = (n) => secAll.filter((x) => fd.get(`${n}_${x}`) === "on");
     st.carpetEnabled = fd.get("carpetEnabled") === "on";
+    st.carpetPrice = numOrNull(f.carpetPrice);
     st.loyalty = { enabled: fd.get("loy_enabled") === "on", every: Math.max(2, Number(f.loy_every || 10)), sections: secs("loy_sec") };
     st.booking = { enabled: fd.get("bk_enabled") === "on", sections: secs("bk_sec"), slots: (f.bk_slots || "").split("\n").map((x) => x.trim()).filter(Boolean), note: f.bk_note || "" };
     st.queue = { bays: Math.max(1, Number(f.q_bays || 2)), minutes: Math.max(5, Number(f.q_minutes || 30)), sections: secs("q_sec") };
