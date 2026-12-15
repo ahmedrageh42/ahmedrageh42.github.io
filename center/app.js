@@ -2,7 +2,8 @@
 // مركز الخدمة — Service Center App (Phase 1)
 // Vanilla JS + Supabase. RTL Arabic, dark mode, roles & permissions.
 // =====================================================================
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+// supabase-js is self-hosted (supabase.js, loaded before this file) so no CDN or other service worker can break it
+const { createClient } = window.supabase;
 
 const CFG = window.APP_CONFIG || {};
 const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
