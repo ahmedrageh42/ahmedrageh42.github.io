@@ -75,21 +75,22 @@ const PERMS = [
   ["bookings", "الحجوزات"],
   ["offers", "العروض"],
   ["stock", "المخزن"],
+  ["expenses", "المصاريف والمرتبات واليوميات"],
   ["audit", "سجل التعديلات"],
 ];
 const ROLES = {
   manager: { label: "مدير", perms: PERMS.map((p) => p[0]) },
-  supervisor: { label: "مشرف", perms: ["customers_view", "customers_edit", "jobs_create", "jobs_edit", "jobs_approve", "prices_view", "payments", "reports", "delete", "photos_delete", "subscriptions", "wallet", "bookings", "offers", "stock"] },
+  supervisor: { label: "مشرف", perms: ["customers_view", "customers_edit", "jobs_create", "jobs_edit", "jobs_approve", "prices_view", "payments", "reports", "delete", "photos_delete", "subscriptions", "wallet", "bookings", "offers", "stock", "expenses"] },
   reception: { label: "استقبال", perms: ["customers_view", "customers_edit", "jobs_create", "jobs_edit", "prices_view", "payments", "subscriptions", "wallet", "bookings"] },
   technician: { label: "فني / عامل", perms: ["customers_view", "jobs_edit"] },
-  cashier: { label: "كاشير", perms: ["customers_view", "prices_view", "payments", "reports", "wallet"] },
+  cashier: { label: "كاشير", perms: ["customers_view", "prices_view", "payments", "reports", "wallet", "expenses"] },
   wash: { label: "مشرف غسيل", perms: ["customers_view", "customers_edit", "jobs_create", "jobs_edit", "prices_view", "payments", "subscriptions", "wallet", "bookings"] },
 };
 const TABLES = {
   customers: "العملاء", cars: "السيارات", job_orders: "أوامر الشغل", job_items: "بنود أوامر الشغل",
   job_photos: "الصور", payments: "المدفوعات", services: "الخدمات", technicians: "الفنيين",
   profiles: "المستخدمين", centers: "الإعدادات", subscriptions: "الاشتراكات", sub_visits: "غسلات الاشتراك", plans: "الباقات",
-  wallet_tx: "الرصيد", offers: "العروض", bookings: "الحجوزات", stock_items: "المخزن", service_recipes: "مستهلكات الخدمات", shifts: "الورديات",
+  wallet_tx: "الرصيد", offers: "العروض", expenses: "المصروفات", expense_categories: "أصناف المصروفات", bookings: "الحجوزات", stock_items: "المخزن", service_recipes: "مستهلكات الخدمات", shifts: "الورديات",
 };
 const ACTIONS = { INSERT: "إضافة", UPDATE: "تعديل", DELETE: "حذف نهائي", DELETE_SOFT: "حذف (للسلة)", RESTORE: "استعادة", STATUS: "تغيير الحالة" };
 const FIELD_LABELS = {
@@ -458,7 +459,7 @@ const ROUTES = [
   [/^more$/, viewMore], [/^settings$/, viewSettings], [/^services$/, viewServices], [/^techs$/, viewTechs],
   [/^users$/, viewUsers], [/^trash$/, viewTrash], [/^audit$/, viewAudit],
   [/^subs$/, viewSubs], [/^sub\/([\w-]+)$/, viewSub], [/^bookings$/, viewBookings], [/^queue$/, viewQueue],
-  [/^offers$/, viewOffers], [/^shift$/, viewShift], [/^stock$/, viewStock], [/^carpets$/, viewCarpets],
+  [/^offers$/, viewOffers], [/^expenses$/, viewExpenses], [/^shift$/, viewShift], [/^stock$/, viewStock], [/^carpets$/, viewCarpets],
 ];
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, "");
@@ -540,6 +541,8 @@ async function viewHome() {
     (can("bookings") || can("jobs_create")) && ["#/bookings", "الحجوزات", newBk ? `${newBk} جديد` : ""],
     ["#/queue", "شاشة الطابور", ""],
     can("payments") && ["#/shift", "الوردية", ""],
+    can("expenses") && ["#/expenses?tab=daily", "اليوميات", ""],
+    can("expenses") && ["#/expenses", "المصروفات", ""],
   ].filter(Boolean);
   m.innerHTML = `
     <div class="search">${icon("search")}<input class="input" id="homeSearch" placeholder="ابحث بالاسم أو رقم التليفون أو رقم اللوحة" autocomplete="off"></div>
@@ -1421,6 +1424,7 @@ async function viewReports(_, params) {
     ["service", "الخدمة / البند"], ["kind", "نوع البند"], ["tech", "الفني"], ["section", "القسم"], ["status", "الحالة"],
     ["customer", "العميل"], ["car", "السيارة"], ["phase", S.settings.labels.phase], ["building", `${S.settings.labels.phase} + ${S.settings.labels.building}`],
     ["method", "طريقة الدفع"], ["day", "اليوم"], ["month", "الشهر"], ["user", "المستخدم (المُنشئ)"],
+    ...(can("expenses") || can("reports") ? [["expense", "المصروفات حسب الصنف"], ["expense_worker", "يوميات ومرتبات كل عامل"]] : []),
   ];
   const setRange = (r) => {
     const now = new Date(); const d = startOfDay(now);
@@ -1453,6 +1457,9 @@ async function viewReports(_, params) {
     ]);
     data = { jobs, items: items.filter((i) => !["cancelled", "rejected"].includes(i.status)), pays: R.section === "all" ? pays : pays.filter((p) => p.job_orders?.section === R.section) };
     data.comm = can("prices_view") ? await commissionRows(jobs, from, to).catch(() => []) : [];
+    data.exps = (can("expenses") || can("reports")) && can("prices_view") && R.section === "all"
+      ? await fetchAll(() => sb.from("expenses").select("*").is("deleted_at", null).gte("spent_on", R.from).lte("spent_on", R.to)).catch(() => []) : [];
+    if (data.exps.length && !S.expCats) await loadExpCats().catch(() => {});
     draw();
   };
   const draw = () => {
@@ -1462,6 +1469,8 @@ async function viewReports(_, params) {
     const cost = valid.reduce((s, j) => s + Number(j.cost), 0);
     const collected = pays.filter((p) => p.method !== "wallet").reduce((s, p) => s + Number(p.amount), 0);
     const topups = pays.filter((p) => p.kind === "topup").reduce((s, p) => s + Number(p.amount), 0);
+    const expTotal = data.exps.reduce((a, e) => a + Number(e.amount), 0);
+    const expBy = (k) => data.exps.filter((e) => e.kind === k).reduce((a, e) => a + Number(e.amount), 0);
     const subPaid = pays.filter((p) => p.kind === "subscription" && p.method !== "wallet").reduce((s, p) => s + Number(p.amount), 0);
     const due = valid.reduce((s, j) => s + Math.max(0, Number(j.balance)), 0);
     const showMoney = can("prices_view");
@@ -1475,6 +1484,8 @@ async function viewReports(_, params) {
     const G = R.group;
     if (G === "service") items.forEach((i) => add(i.service_id || normAr(i.description), i.description, Number(i.qty), i.qty * i.unit_price));
     else if (G === "kind") items.forEach((i) => add(i.kind, KINDS[i.kind], 1, i.qty * i.unit_price));
+    else if (G === "expense") data.exps.forEach((e) => add(e.category_id || "", (S.expCats || []).find((c) => c.id === e.category_id)?.name || "بدون صنف", 1, Number(e.amount)));
+    else if (G === "expense_worker") data.exps.filter((e) => e.technician_id).forEach((e) => add(e.technician_id, S.techs.find((t) => t.id === e.technician_id)?.name || "—", 1, Number(e.amount)));
     else if (G === "method") pays.forEach((p) => add(p.method, p.method === "wallet" ? "من الرصيد (مدفوع مسبقاً)" : S.settings.payMethods.find((x) => x.id === p.method)?.label || p.method, 1, Number(p.amount)));
     else {
       const src = G === "status" ? jobs : valid;
@@ -1496,7 +1507,7 @@ async function viewReports(_, params) {
     if (G === "day" || G === "month") rows.sort((a, b) => 0); else rows.sort((a, b) => b.amount - a.amount || b.count - a.count);
     const maxA = Math.max(1, ...rows.map((r) => (showMoney ? r.amount : r.count)));
     S._repRows = rows;
-    const cntLabel = G === "service" ? "الكمية" : G === "method" ? "عدد العمليات" : G === "kind" ? "عدد البنود" : "عدد الأوامر";
+    const cntLabel = G === "service" ? "الكمية" : ["method", "expense", "expense_worker"].includes(G) ? "عدد العمليات" : G === "kind" ? "عدد البنود" : "عدد الأوامر";
     $("#repBody").innerHTML = `
       <div class="stats">
         <div class="stat brand"><div class="l">عدد الأوامر</div><div class="v num">${valid.length}</div><div class="small muted">${jobs.length - valid.length ? `+${jobs.length - valid.length} ملغي/مرفوض` : ""}</div></div>
@@ -1505,6 +1516,8 @@ async function viewReports(_, params) {
         ${showMoney ? `<div class="stat ${due > 0 ? "bad" : ""}"><div class="l">المتبقي على أوامر الفترة</div><div class="v num">${num(due)}</div></div>` : ""}
         ${showMoney && can("jobs_approve") && cost > 0 ? `<div class="stat"><div class="l">التكلفة (قطع ومستهلكات)</div><div class="v num">${num(cost)}</div></div>
           <div class="stat ok"><div class="l">الربح التقديري</div><div class="v num">${num(revenue - cost)}</div></div>` : ""}
+        ${data.exps.length ? `<div class="stat bad" data-act="goExp"><div class="l">المصروفات والمرتبات</div><div class="v num">${num(expTotal)}</div><div class="small muted">يوميات ${num(expBy("daily"))} · مرتبات وسلف ${num(expBy("salary") + expBy("advance"))}</div></div>
+          <div class="stat ${revenue - cost - expTotal >= 0 ? "ok" : "bad"}"><div class="l">صافي الربح</div><div class="v num">${num(revenue - cost - expTotal)}</div><div class="small muted">الإيرادات − التكلفة − المصروفات</div></div>` : ""}
       </div>
       <div class="card">
         ${selectField("group", "تجميع حسب", groups, G, 'id="grpSel"')}
@@ -1527,6 +1540,7 @@ async function viewReports(_, params) {
   };
   S.acts.range = (el) => { setRange(el.dataset.v); $$("[data-act=range]").forEach((b) => b.classList.toggle("on", b === el)); $("#customRange [name=from]").value = R.from; $("#customRange [name=to]").value = R.to; load(); };
   S.acts.rsec = (el) => { R.section = el.dataset.v; $$("[data-act=rsec]").forEach((b) => b.classList.toggle("on", b === el)); load(); };
+  S.acts.goExp = () => (location.hash = "#/expenses");
   S.acts.repRow = (el) => { const r = S._repRows[el.dataset.i]; if (r?.link) location.hash = r.link; };
   const fname = (n) => `${n}_${R.from}_${R.to}.csv`;
   S.acts.csvGroup = () => downloadCSV(fname("report"), [["البند", "العدد", "المبلغ"], ...S._repRows.map((r) => [r.label, r.count, r.amount])]);
@@ -1570,6 +1584,7 @@ async function viewMore() {
     S.settings.carpetEnabled && ["#/carpets", sec("carpet"), "كل أوردرات السجاد وحالة كل قطعة"],
     (can("offers") || can("customers_view")) && ["#/offers", "العروض والعملاء الغائبين", "رسائل واتساب لمن لم يزرنا من فترة"],
     can("payments") && ["#/shift", "الوردية وتقفيل الخزنة", "مطابقة الدرج مع المسجل"],
+    (can("expenses") || can("reports")) && ["#/expenses", "المصاريف والمرتبات واليوميات", "المصروفات بالأصناف، يوميات العمال، المرتبات والسلف"],
     (can("stock") || can("prices_view")) && ["#/stock", "المخزن", "المستهلكات وقطع الغيار وتكلفة الغسلة"],
     can("settings") && ["#/settings", "الإعدادات العامة", "اسم التطبيق، طرق الدفع، الحجز، الولاء، الرسائل"],
     can("settings") && ["#/services", "الخدمات والأسعار", "قائمة خدمات الصيانة والغسيل"],
@@ -1739,7 +1754,7 @@ async function viewTechs() {
   const m = page("الفنيين", { back: true, action: `<button class="btn primary sm" data-act="add">${icon("plus", 'width="16" height="16"')} فني</button>` });
   const render = () => {
     m.innerHTML = `<div class="list">${S.techs.length ? S.techs.map((t) => `<div class="row" data-act="edit" data-id="${t.id}"><div class="main"><div class="t">${esc(t.name)}</div>
-      <div class="s">${t.section ? sec(t.section) : "كل الأقسام"}${t.phone ? " · " + esc(t.phone) : ""}${t.active ? "" : " · موقوف"}</div></div></div>`).join("") : '<div class="empty">أضف الفنيين</div>'}</div>`;
+      <div class="s">${t.section ? sec(t.section) : "كل الأقسام"} · ${{ daily: `يومية ${num(t.daily_rate)}`, monthly: `مرتب ${num(t.monthly_salary)}`, none: "عمولة فقط" }[t.pay_type || "daily"]}${t.phone ? " · " + esc(t.phone) : ""}${t.active ? "" : " · موقوف"}</div></div></div>`).join("") : '<div class="empty">أضف الفنيين</div>'}</div>`;
   };
   const reloadList = async () => { S.techs = await q(sb.from("technicians").select("*").is("deleted_at", null).order("name")); render(); };
   const tModal = (t) => {
@@ -1751,6 +1766,9 @@ async function viewTechs() {
         ${selectField("section", "القسم", [["", "كل الأقسام"], ...secList().map((x) => [x, S.settings.sections[x]])], t.section || "")}
         <div class="grid2">${selectField("commission_type", "العمولة", [["none", "بدون"], ["percent", "نسبة من الأمر %"], ["fixed", "مبلغ ثابت لكل أمر"]], t.commission_type || "none")}${field("commission_value", "قيمة العمولة", t.commission_value ?? 0, { type: "number" })}</div>
         ${field("visit_rate", "مبلغ لكل غسلة اشتراك", t.visit_rate ?? 0, { type: "number" })}
+        <div class="divider"></div>
+        ${selectField("pay_type", "طريقة الحساب", [["daily", "يومية"], ["monthly", "مرتب شهري"], ["none", "بدون (عمولة فقط)"]], t.pay_type || "daily")}
+        <div class="grid2">${field("daily_rate", "قيمة اليومية", t.daily_rate ?? 0, { type: "number" })}${field("monthly_salary", "المرتب الشهري", t.monthly_salary ?? 0, { type: "number" })}</div>
         ${field("phone", "التليفون", t.phone, { attrs: 'dir="ltr"' })}
         <label class="check"><input type="checkbox" name="active" ${t.active ? "checked" : ""}> مفعل</label>
         ${!isNew && can("delete") ? `<button type="button" class="btn danger block" style="margin:10px 0" data-act="del">حذف</button>` : ""}<div style="height:10px"></div>`,
@@ -1758,7 +1776,8 @@ async function viewTechs() {
       onSubmit: async (fd) => {
         const f = fdObj(fd);
         if (!f.name) throw new Error("اكتب الاسم");
-        const rec = { name: f.name, section: nul(f.section), phone: nul(f.phone), active: fd.get("active") === "on", commission_type: f.commission_type || "none", commission_value: Number(f.commission_value || 0), visit_rate: Number(f.visit_rate || 0) };
+        const rec = { name: f.name, section: nul(f.section), phone: nul(f.phone), active: fd.get("active") === "on", commission_type: f.commission_type || "none", commission_value: Number(f.commission_value || 0), visit_rate: Number(f.visit_rate || 0),
+          pay_type: f.pay_type || "daily", daily_rate: Number(f.daily_rate || 0), monthly_salary: Number(f.monthly_salary || 0) };
         if (isNew) await q(sb.from("technicians").insert(rec)); else await q(sb.from("technicians").update(rec).eq("id", t.id));
         closeModal(); toast("تم الحفظ"); reloadList();
       },
@@ -1849,20 +1868,21 @@ async function viewTrash() {
   if (!can("trash")) throw new Error("ليس لديك صلاحية");
   const m = page("السلة", { back: true });
   const tabs = [["job_orders", "أوامر الشغل"], ["customers", "العملاء"], ["cars", "السيارات"], ["job_photos", "الصور"], ["payments", "المدفوعات"], ["services", "الخدمات"], ["technicians", "الفنيين"],
-    ["subscriptions", "الاشتراكات"], ["plans", "الباقات"], ["bookings", "الحجوزات"], ["offers", "العروض"], ["stock_items", "المخزن"]];
+    ["subscriptions", "الاشتراكات"], ["plans", "الباقات"], ["bookings", "الحجوزات"], ["offers", "العروض"], ["stock_items", "المخزن"], ["expenses", "المصروفات"]];
   S.trashTab = S.trashTab || "job_orders";
   const sel = {
     job_orders: "id,number,deleted_at,deleted_by,customers(name)", customers: "id,name,phone,deleted_at,deleted_by",
     cars: "id,plate,make,model,deleted_at,deleted_by", job_photos: "id,path,job_id,deleted_at,deleted_by",
     payments: "id,amount,method,deleted_at,deleted_by", services: "id,name,deleted_at,deleted_by", technicians: "id,name,deleted_at,deleted_by",
     subscriptions: "id,deleted_at,deleted_by,customers(name)", plans: "id,name,deleted_at,deleted_by", bookings: "id,name,phone,booking_date,deleted_at,deleted_by",
-    offers: "id,name,deleted_at,deleted_by", stock_items: "id,name,deleted_at,deleted_by",
+    offers: "id,name,deleted_at,deleted_by", stock_items: "id,name,deleted_at,deleted_by", expenses: "id,amount,kind,spent_on,notes,deleted_at,deleted_by",
   };
   const title = (t, r) => ({
     job_orders: `أمر شغل #${r.number} — ${esc(r.customers?.name || "")}`, customers: `${esc(r.name)} ${esc(r.phone || "")}`,
     cars: esc([r.plate, r.make, r.model].filter(Boolean).join(" ") || "سيارة"), job_photos: "صورة", payments: `${money(r.amount)} — ${payLabel(r.method)}`,
     services: esc(r.name), technicians: esc(r.name), subscriptions: `اشتراك — ${esc(r.customers?.name || "")}`, plans: esc(r.name),
     bookings: `${esc(r.name)} — ${fmtDate(r.booking_date, false)}`, offers: esc(r.name), stock_items: esc(r.name),
+    expenses: `${EXP_KIND[r.kind] || "مصروف"} ${money(r.amount)} — ${fmtDate(r.spent_on, false)}${r.notes ? " · " + esc(r.notes) : ""}`,
   }[t]);
   const load = async () => {
     const t = S.trashTab;
@@ -2543,6 +2563,9 @@ async function shiftExpected(sh) {
   const exp = {};
   pays.filter((p) => p.method !== "wallet").forEach((p) => (exp[p.method] = (exp[p.method] || 0) + Number(p.amount)));
   exp.cash = (exp.cash || 0) + Number(sh.opening_cash || 0);
+  const outs = await q(sb.from("expenses").select("amount,method").eq("created_by", sh.user_id).is("deleted_at", null).gte("created_at", sh.opened_at).lte("created_at", sh.closed_at || new Date().toISOString())).catch(() => []);
+  outs.forEach((o) => (exp[o.method] = (exp[o.method] || 0) - Number(o.amount)));
+  exp._out = outs.reduce((a, o) => a + Number(o.amount), 0);
   return exp;
 }
 async function viewShift() {
@@ -2557,17 +2580,19 @@ async function viewShift() {
     const exp = await shiftExpected(open);
     body = `<div class="card"><div class="card-title"><h3>ورديتك مفتوحة منذ ${fmtDate(open.opened_at)}</h3></div>
       <div class="tbl-wrap"><table class="tbl"><tbody><tr><td>نقدية البداية</td><td class="n">${num(open.opening_cash)}</td></tr>
-      ${Object.entries(exp).map(([k, v]) => `<tr><td>${k === "cash" ? "كاش متوقع في الدرج" : payLabel(k)}</td><td class="n"><b>${num(v)}</b></td></tr>`).join("")}</tbody></table></div>
+      ${exp._out ? `<tr><td>مصروفات دفعتها أثناء الوردية</td><td class="n" style="color:var(--bad)">- ${num(exp._out)}</td></tr>` : ""}
+      ${Object.entries(exp).filter(([k]) => k !== "_out").map(([k, v]) => `<tr><td>${k === "cash" ? "كاش متوقع في الدرج" : payLabel(k)}</td><td class="n"><b>${num(v)}</b></td></tr>`).join("")}</tbody></table></div>
       <button class="btn warn block" style="margin-top:12px" data-act="close">تقفيل الوردية</button></div>`;
     S.acts.close = () => modal({
       title: "تقفيل الوردية",
       body: `<p class="small muted">اكتب المبالغ الفعلية الموجودة (عدّ الدرج وراجع التحويلات).</p>
-        ${Object.keys(exp).map((k) => field(`c_${k}`, `${k === "cash" ? "الكاش في الدرج" : payLabel(k)} (المتوقع ${num(exp[k])})`, "", { type: "number" })).join("")}
+        ${Object.keys(exp).filter((k) => k !== "_out").map((k) => field(`c_${k}`, `${k === "cash" ? "الكاش في الدرج" : payLabel(k)} (المتوقع ${num(exp[k])})`, "", { type: "number" })).join("")}
         ${field("notes", "ملاحظات", "", { type: "textarea" })}`,
       submit: "تقفيل",
       onSubmit: async (fd) => {
         const f = fdObj(fd);
         const counted = {}; let diff = 0;
+        delete exp._out;
         Object.keys(exp).forEach((k) => { counted[k] = Number(f[`c_${k}`] || 0); diff += counted[k] - exp[k]; });
         await q(sb.from("shifts").update({ closed_at: new Date().toISOString(), expected: exp, counted, diff: +diff.toFixed(2), notes: nul(f.notes) }).eq("id", open.id));
         closeModal(); toast(Math.abs(diff) < 0.01 ? "تم التقفيل — الحساب مظبوط ✓" : `تم التقفيل — الفرق ${num(diff)}`, Math.abs(diff) >= 0.01); viewShift();
@@ -2854,6 +2879,238 @@ async function viewCarpets(_, params) {
     const j = jobs.find((x) => x.id === el.dataset.id);
     deliverPiecesModal(j, byJob[j.id] || [], () => viewCarpets(null, { f: F }));
   };
+}
+
+
+// ---------------------------------------------------------------- expenses, daily wages, salaries
+const EXP_KIND = { expense: "مصروف", daily: "يومية", salary: "مرتب", advance: "سلفة" };
+const monthNow = () => ymd(new Date()).slice(0, 7);
+const monthRange = (m) => { const [y, mm] = m.split("-").map(Number); return [ymd(new Date(y, mm - 1, 1)), ymd(new Date(y, mm, 0))]; };
+async function loadExpCats() {
+  S.expCats = await q(sb.from("expense_categories").select("*").is("deleted_at", null).order("sort").order("name"));
+  return S.expCats;
+}
+const catOf = (kind) => (S.expCats || []).find((c) => c.kind === kind && c.active);
+const workers = (pred = () => true) => S.techs.filter((t) => t.active && pred(t));
+
+async function viewExpenses(_, params) {
+  if (!can("expenses") && !can("reports")) throw new Error("ليس لديك صلاحية");
+  const tab = params.tab || "list";
+  const m = page("المصاريف والمرتبات", { action: can("expenses") && tab === "list" ? `<button class="btn primary sm" data-act="add">${icon("plus", 'width="16" height="16"')} مصروف</button>` : "" });
+  await loadExpCats();
+  const tabs = [["list", "المصروفات"], ["daily", "اليوميات"], ["salary", "المرتبات والسلف"], ["cats", "الأصناف"]];
+  m.innerHTML = `<div class="seg" style="margin-bottom:12px">${tabs.map(([v, l]) => `<button data-act="tab" data-v="${v}" class="${tab === v ? "on" : ""}">${l}</button>`).join("")}</div><div id="exBody"><div class="loader"></div></div>`;
+  S.acts.tab = (el) => (location.hash = `#/expenses?tab=${el.dataset.v}`);
+  S.acts.add = () => expenseModal(null, () => viewExpenses(null, params));
+  if (tab === "daily") return dailyTab(params);
+  if (tab === "salary") return salaryTab(params);
+  if (tab === "cats") return catsTab();
+  return expensesList(params);
+}
+
+function expenseModal(e, onDone, preset = {}) {
+  const isNew = !e?.id;
+  e = e || { spent_on: ymd(new Date()), method: "cash", ...preset };
+  const cats = S.expCats.filter((c) => c.active || c.id === e.category_id);
+  modal({
+    title: isNew ? "مصروف جديد" : "تعديل مصروف",
+    body: `${selectField("category_id", "الصنف", cats.map((c) => [c.id, c.name]), e.category_id || cats.find((c) => c.kind === "expense")?.id || "", 'id="exCat"')}
+      <div class="grid2">${field("amount", `المبلغ (${esc(S.settings.currency)})`, e.amount ?? "", { type: "number", req: true })}${field("spent_on", "التاريخ", e.spent_on, { type: "date", req: true })}</div>
+      <div class="grid2">${selectField("method", "طريقة الدفع", S.settings.payMethods.map((x) => [x.id, x.label]), e.method)}
+        ${selectField("technician_id", "العامل (اختياري)", [["", "—"], ...workers().map((t) => [t.id, t.name])], e.technician_id || "")}</div>
+      ${field("notes", "البيان / ملاحظات", e.notes, { type: "textarea", ph: "مثال: فاتورة كهرباء شهر 11" })}
+      ${isNew ? `<div class="field"><label>صورة الإيصال (اختياري)</label><input class="input" type="file" accept="image/*" id="exImg"></div>` : ""}
+      ${!isNew && can("delete") ? `<button type="button" class="btn danger block" style="margin-bottom:10px" data-act="del">حذف</button>` : ""}`,
+    acts: { del: async () => { await q(sb.from("expenses").update({ deleted_at: new Date().toISOString() }).eq("id", e.id)); closeModal(); toast("تم الحذف"); onDone?.(); } },
+    onSubmit: async (fd) => {
+      const f = fdObj(fd);
+      const amount = Number(f.amount);
+      if (!(amount > 0)) throw new Error("اكتب المبلغ");
+      const cat = S.expCats.find((c) => c.id === f.category_id);
+      const rec = { category_id: nul(f.category_id), kind: cat?.kind || "expense", amount, spent_on: f.spent_on, method: f.method, technician_id: nul(f.technician_id), notes: nul(f.notes) };
+      if (["salary", "advance"].includes(rec.kind)) rec.period = e.period || f.spent_on.slice(0, 7);
+      const img = $("#exImg")?.files?.[0];
+      if (img) {
+        rec.photo_path = `${S.center.id}/expenses/${crypto.randomUUID()}.jpg`;
+        const { error } = await sb.storage.from("photos").upload(rec.photo_path, await compressImage(img, 1400, 0.75), { contentType: "image/jpeg" });
+        if (error) throw error;
+      }
+      if (isNew) await q(sb.from("expenses").insert(rec)); else await q(sb.from("expenses").update(rec).eq("id", e.id));
+      closeModal(); toast("تم الحفظ"); onDone?.();
+    },
+  });
+}
+
+async function expensesList(params) {
+  const box = $("#exBody");
+  const month = params.m || monthNow();
+  const catF = params.c || "";
+  const [from, to] = monthRange(month);
+  let qy = sb.from("expenses").select("*").is("deleted_at", null).gte("spent_on", from).lte("spent_on", to).order("spent_on", { ascending: false }).order("created_at", { ascending: false });
+  if (catF) qy = qy.eq("category_id", catF);
+  const rows = await fetchAll(() => qy);
+  const total = rows.reduce((a, r) => a + Number(r.amount), 0);
+  const byCat = new Map();
+  rows.forEach((r) => { const k = r.category_id || ""; byCat.set(k, (byCat.get(k) || 0) + Number(r.amount)); });
+  const catName = (id) => S.expCats.find((c) => c.id === id)?.name || "بدون صنف";
+  const maxC = Math.max(1, ...byCat.values());
+  box.innerHTML = `
+    <div class="grid2">${field("m", "الشهر", month, { type: "month", attrs: 'id="exM"' })}${selectField("c", "الصنف", [["", "كل الأصناف"], ...S.expCats.map((c) => [c.id, c.name])], catF, 'id="exC"')}</div>
+    <div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat bad"><div class="l">إجمالي المصروفات</div><div class="v num">${num(total)}</div></div>
+      <div class="stat"><div class="l">عدد العمليات</div><div class="v num">${rows.length}</div></div></div>
+    ${byCat.size > 1 ? `<div class="card"><h3>حسب الصنف</h3><table class="tbl"><tbody>${[...byCat].sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr class="click" data-act="fc" data-id="${k}"><td class="bar-cell"><i style="width:${Math.round(v / maxC * 100)}%"></i><span>${esc(catName(k))}</span></td><td class="n">${num(v)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <div class="list">${rows.map((r) => `<div class="row" data-act="edit" data-id="${r.id}"><div class="main">
+      <div class="t">${esc(catName(r.category_id))}${r.technician_id ? " · " + esc(S.techs.find((t) => t.id === r.technician_id)?.name || "") : ""}</div>
+      <div class="s">${fmtDate(r.spent_on, false)} · ${payLabel(r.method)}${r.days ? ` · ${num(r.days)} يوم × ${num(r.rate)}` : ""}${r.notes ? " · " + esc(r.notes) : ""} · ${person(r.created_by)}</div></div>
+      <div class="end"><div class="num" style="font-weight:800;color:var(--bad)">${num(r.amount)}</div>${r.photo_path ? icon("camera", 'width="16" height="16" style="color:var(--muted)"') : ""}</div></div>`).join("") || '<div class="empty">لا توجد مصروفات في هذا الشهر</div>'}</div>
+    ${rows.length ? `<div style="margin-top:12px"><button class="btn sm" data-act="csv">تصدير Excel</button></div>` : ""}`;
+  $("#exM").addEventListener("change", (e) => (location.hash = `#/expenses?tab=list&m=${e.target.value}&c=${catF}`));
+  $("#exC").addEventListener("change", (e) => (location.hash = `#/expenses?tab=list&m=${month}&c=${e.target.value}`));
+  S.acts.fc = (el) => (location.hash = `#/expenses?tab=list&m=${month}&c=${el.dataset.id}`);
+  S.acts.edit = async (el) => {
+    const r = rows.find((x) => x.id === el.dataset.id);
+    if (r.photo_path && !can("expenses")) { const { data } = await sb.storage.from("photos").createSignedUrl(r.photo_path, 600); if (data) window.open(data.signedUrl, "_blank"); return; }
+    if (!can("expenses")) return;
+    expenseModal(r, () => expensesList(params));
+    if (r.photo_path) {
+      const { data } = await sb.storage.from("photos").createSignedUrl(r.photo_path, 600);
+      if (data) $("#modal form")?.insertAdjacentHTML("afterbegin", `<a href="${esc(data.signedUrl)}" target="_blank"><img src="${esc(data.signedUrl)}" style="width:100%;max-height:220px;object-fit:contain;border-radius:10px;margin-bottom:10px"></a>`);
+    }
+  };
+  S.acts.csv = () => downloadCSV(`expenses_${month}.csv`, [["التاريخ", "الصنف", "النوع", "المبلغ", "طريقة الدفع", "العامل", "الأيام", "سعر اليوم", "البيان", "المستخدم"],
+    ...rows.map((r) => [r.spent_on, catName(r.category_id), EXP_KIND[r.kind], r.amount, r.method === "cash" ? "كاش" : S.settings.payMethods.find((x) => x.id === r.method)?.label || r.method, S.techs.find((t) => t.id === r.technician_id)?.name || "", r.days, r.rate, r.notes, S.people[r.created_by] || ""])]);
+}
+
+async function dailyTab(params) {
+  const box = $("#exBody");
+  const date = params.d || ymd(new Date());
+  const all = params.all === "1";
+  const list = workers((t) => all || t.pay_type === "daily");
+  const [done, monthRows] = await Promise.all([
+    q(sb.from("expenses").select("*").is("deleted_at", null).eq("kind", "daily").eq("spent_on", date)),
+    q(sb.from("expenses").select("technician_id,amount,days").is("deleted_at", null).eq("kind", "daily").gte("spent_on", monthRange(date.slice(0, 7))[0]).lte("spent_on", monthRange(date.slice(0, 7))[1])),
+  ]);
+  const doneMap = Object.fromEntries(done.map((d) => [d.technician_id, d]));
+  const mTot = {};
+  monthRows.forEach((r) => { const o = (mTot[r.technician_id] = mTot[r.technician_id] || { amount: 0, days: 0 }); o.amount += Number(r.amount); o.days += Number(r.days || 0); });
+  const canEd = can("expenses");
+  box.innerHTML = `
+    <div class="grid2">${field("d", "اليوم", date, { type: "date", attrs: 'id="dyD"' })}<div class="field"><label>&nbsp;</label><label class="check" style="border:0"><input type="checkbox" id="dyAll" ${all ? "checked" : ""}> إظهار كل العمال</label></div></div>
+    ${!list.length ? `<div class="empty">لا يوجد عمال باليومية.<br>أضف العمال من «المزيد ← الفنيين والعمال» واختر طريقة الحساب «يومية».</div>` : `
+    <p class="small muted" style="margin-top:0">اختر العمال الحاضرين اليوم. يمكنك تعديل عدد الأيام (مثلاً نص يوم = 0.5) أو قيمة اليومية.</p>
+    <form id="dyF"><div class="list">${list.map((t) => { const d = doneMap[t.id]; return `<div class="row" style="cursor:default;${d ? "opacity:.65" : ""}">
+      <input type="checkbox" name="w_${t.id}" ${d ? "disabled checked" : ""} style="width:22px;height:22px;accent-color:var(--brand)">
+      <div class="main"><div class="t">${esc(t.name)}</div><div class="s">${d ? `تم التسجيل: ${num(d.amount)}` : `هذا الشهر: ${num(mTot[t.id]?.days || 0)} يوم · ${num(mTot[t.id]?.amount || 0)}`}</div></div>
+      ${d ? (canEd && can("delete") ? `<button type="button" class="icon-btn" data-act="undo" data-id="${d.id}">${icon("trash")}</button>` : "") : `
+      <input class="input" style="width:64px;padding:8px" type="number" step="any" inputmode="decimal" name="days_${t.id}" value="1" title="أيام">
+      <input class="input" style="width:84px;padding:8px" type="number" step="any" inputmode="decimal" name="rate_${t.id}" value="${Number(t.daily_rate) || ""}" placeholder="اليومية">`}
+    </div>`; }).join("")}</div>
+    ${canEd ? `<div class="card" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center"><div>الإجمالي المختار: <b class="num" id="dySum">0</b></div><button class="btn primary" type="submit">تسجيل اليوميات</button></div>` : ""}</form>`}
+    <div class="card"><h3>إجمالي يوميات شهر ${esc(date.slice(0, 7))}</h3><table class="tbl"><thead><tr><th>العامل</th><th style="text-align:end">الأيام</th><th style="text-align:end">المبلغ</th></tr></thead><tbody>
+      ${Object.entries(mTot).map(([id, o]) => `<tr><td>${esc(S.techs.find((t) => t.id === id)?.name || "—")}</td><td class="n">${num(o.days)}</td><td class="n">${num(o.amount)}</td></tr>`).join("") || '<tr><td colspan="3" class="muted">لا يوجد</td></tr>'}
+      </tbody>${Object.keys(mTot).length ? `<tfoot><tr><th>الإجمالي</th><th style="text-align:end">${num(Object.values(mTot).reduce((a, o) => a + o.days, 0))}</th><th style="text-align:end">${num(Object.values(mTot).reduce((a, o) => a + o.amount, 0))}</th></tr></tfoot>` : ""}</table></div>`;
+  $("#dyD").addEventListener("change", (e) => (location.hash = `#/expenses?tab=daily&d=${e.target.value}${all ? "&all=1" : ""}`));
+  $("#dyAll").addEventListener("change", (e) => (location.hash = `#/expenses?tab=daily&d=${date}${e.target.checked ? "&all=1" : ""}`));
+  const form = $("#dyF");
+  const sum = () => {
+    if (!$("#dySum")) return;
+    const fd = new FormData(form);
+    const s2 = list.filter((t) => !doneMap[t.id] && fd.get(`w_${t.id}`) === "on").reduce((a, t) => a + Number(fd.get(`days_${t.id}`) || 0) * Number(fd.get(`rate_${t.id}`) || 0), 0);
+    $("#dySum").textContent = num(+s2.toFixed(2));
+  };
+  form?.addEventListener("input", sum);
+  form?.addEventListener("change", sum);
+  form?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(form);
+    const cat = catOf("daily");
+    const rows = list.filter((t) => !doneMap[t.id] && fd.get(`w_${t.id}`) === "on").map((t) => {
+      const days = Number(fd.get(`days_${t.id}`) || 0), rate = Number(fd.get(`rate_${t.id}`) || 0);
+      return { kind: "daily", category_id: cat?.id || null, technician_id: t.id, days, rate, amount: +(days * rate).toFixed(2), spent_on: date, method: "cash" };
+    });
+    if (!rows.length) return toast("اختر عاملاً واحداً على الأقل", true);
+    const bad = rows.find((r) => !(r.amount > 0));
+    if (bad) return toast(`اكتب قيمة اليومية لـ ${S.techs.find((t) => t.id === bad.technician_id)?.name}`, true);
+    const btn = $("button[type=submit]", form); btn.disabled = true;
+    try {
+      await q(sb.from("expenses").insert(rows));
+      for (const r of rows) { const t = S.techs.find((x) => x.id === r.technician_id); if (t && Number(t.daily_rate) !== r.rate && r.rate > 0) await sb.from("technicians").update({ daily_rate: r.rate }).eq("id", t.id).then(() => (t.daily_rate = r.rate)); }
+      toast(`تم تسجيل ${rows.length} يومية`); dailyTab(params);
+    } catch (er) { fail(er); btn.disabled = false; }
+  });
+  S.acts.undo = async (el) => { if (await confirmBox("حذف هذه اليومية؟", { ok: "حذف" })) { await q(sb.from("expenses").update({ deleted_at: new Date().toISOString() }).eq("id", el.dataset.id)); dailyTab(params); } };
+  sum();
+}
+
+async function salaryTab(params) {
+  const box = $("#exBody");
+  const month = params.m || monthNow();
+  const rows = await q(sb.from("expenses").select("*").is("deleted_at", null).in("kind", ["salary", "advance"]).eq("period", month));
+  const sumOf = (id, k) => rows.filter((r) => r.technician_id === id && r.kind === k).reduce((a, r) => a + Number(r.amount), 0);
+  const monthly = workers((t) => t.pay_type === "monthly");
+  const advOthers = [...new Set(rows.filter((r) => r.kind === "advance").map((r) => r.technician_id))].filter((id) => !monthly.some((t) => t.id === id));
+  const canEd = can("expenses");
+  const tot = { sal: 0, adv: 0, paid: 0, left: 0 };
+  const card = (t) => {
+    const sal = Number(t.monthly_salary || 0), adv = sumOf(t.id, "advance"), paid = sumOf(t.id, "salary"), left = Math.max(0, sal - adv - paid);
+    tot.sal += sal; tot.adv += adv; tot.paid += paid; tot.left += left;
+    return `<div class="card" style="margin-bottom:8px"><div class="card-title"><b>${esc(t.name)}</b>${left < 0.01 && sal ? '<span class="badge st-approved">تم الصرف</span>' : ""}</div>
+      <dl class="kv"><dt>المرتب</dt><dd class="num">${num(sal)}</dd><dt>السلف</dt><dd class="num" style="color:var(--warn)">${num(adv)}</dd><dt>المصروف</dt><dd class="num" style="color:var(--ok)">${num(paid)}</dd><dt>الباقي</dt><dd class="num" style="color:${left > 0 ? "var(--bad)" : "var(--ok)"}">${num(left)}</dd></dl>
+      ${canEd ? `<div class="btns" style="margin-top:10px">${left > 0 ? `<button class="btn sm ok" data-act="pay" data-id="${t.id}" data-left="${left}">صرف المرتب</button>` : ""}<button class="btn sm" data-act="adv" data-id="${t.id}">سلفة</button></div>` : ""}</div>`;
+  };
+  const cards = monthly.map(card).join("");
+  box.innerHTML = `
+    <div class="grid2">${field("m", "الشهر", month, { type: "month", attrs: 'id="slM"' })}${canEd ? `<div class="field"><label>&nbsp;</label><button class="btn" data-act="adv" data-id="">+ سلفة لأي عامل</button></div>` : ""}</div>
+    ${monthly.length ? `<div class="stats"><div class="stat"><div class="l">إجمالي المرتبات</div><div class="v num">${num(tot.sal)}</div></div><div class="stat warn"><div class="l">السلف</div><div class="v num">${num(tot.adv)}</div></div>
+      <div class="stat ok"><div class="l">تم صرفه</div><div class="v num">${num(tot.paid)}</div></div><div class="stat bad"><div class="l">الباقي</div><div class="v num">${num(tot.left)}</div></div></div>${cards}`
+      : `<div class="empty">لا يوجد عمال بمرتب شهري.<br>من «المزيد ← الفنيين والعمال» اختر طريقة الحساب «مرتب شهري» واكتب المرتب.</div>`}
+    ${advOthers.length ? `<div class="card"><h3>سلف عمال اليومية هذا الشهر</h3><table class="tbl"><tbody>${advOthers.map((id) => `<tr><td>${esc(S.techs.find((t) => t.id === id)?.name || "—")}</td><td class="n">${num(sumOf(id, "advance"))}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <div class="card"><h3>حركات الشهر</h3>${rows.length ? `<table class="tbl"><tbody>${rows.sort((a, b) => b.created_at.localeCompare(a.created_at)).map((r) => `<tr><td>${EXP_KIND[r.kind]}</td><td>${esc(S.techs.find((t) => t.id === r.technician_id)?.name || "")}</td><td class="n">${num(r.amount)}</td><td class="small muted">${fmtDate(r.spent_on, false)}</td>${canEd && can("delete") ? `<td><button class="icon-btn" data-act="delRow" data-id="${r.id}">${icon("trash")}</button></td>` : ""}</tr>`).join("")}</tbody></table>` : '<div class="muted small">لا يوجد</div>'}</div>`;
+  $("#slM").addEventListener("change", (e) => (location.hash = `#/expenses?tab=salary&m=${e.target.value}`));
+  const reload = () => salaryTab({ m: month });
+  const payModal = (kind, techId, amount) => modal({
+    title: kind === "salary" ? `صرف مرتب ${month}` : "سلفة",
+    body: `${selectField("technician_id", "العامل", workers().map((t) => [t.id, t.name]), techId)}
+      <div class="grid2">${field("amount", "المبلغ", amount ? (+amount).toFixed(2).replace(/\.00$/, "") : "", { type: "number", req: true })}${field("spent_on", "التاريخ", ymd(new Date()), { type: "date" })}</div>
+      ${selectField("method", "طريقة الدفع", S.settings.payMethods.map((x) => [x.id, x.label]), "cash")}${field("notes", "ملاحظات", "")}`,
+    submit: kind === "salary" ? "صرف" : "تسجيل السلفة",
+    onSubmit: async (fd) => {
+      const f = fdObj(fd);
+      if (!(Number(f.amount) > 0)) throw new Error("اكتب المبلغ");
+      await q(sb.from("expenses").insert({ kind, category_id: catOf(kind)?.id || null, technician_id: f.technician_id, amount: Number(f.amount), spent_on: f.spent_on, method: f.method, period: month, notes: nul(f.notes) }));
+      closeModal(); toast("تم التسجيل"); reload();
+    },
+  });
+  S.acts.pay = (el) => payModal("salary", el.dataset.id, el.dataset.left);
+  S.acts.adv = (el) => payModal("advance", el.dataset.id || workers()[0]?.id, "");
+  S.acts.delRow = async (el) => { if (await confirmBox("حذف هذه الحركة؟", { ok: "حذف" })) { await q(sb.from("expenses").update({ deleted_at: new Date().toISOString() }).eq("id", el.dataset.id)); reload(); } };
+}
+
+async function catsTab() {
+  const box = $("#exBody");
+  const canEd = can("expenses");
+  box.innerHTML = `${canEd ? `<div style="margin-bottom:10px"><button class="btn primary sm" data-act="addCat">${icon("plus", 'width="15" height="15"')} صنف</button></div>` : ""}
+    ${["expense", "daily", "salary", "advance"].map((k) => { const cs = S.expCats.filter((c) => c.kind === k); return cs.length ? `<h3 style="font-size:14px;margin:10px 0 6px">${{ expense: "مصروفات عامة", daily: "اليوميات", salary: "المرتبات", advance: "السلف" }[k]}</h3>
+      <div class="list">${cs.map((c) => `<div class="row" data-act="editCat" data-id="${c.id}"><div class="main"><div class="t">${esc(c.name)}</div>${c.active ? "" : '<div class="s">موقوف</div>'}</div></div>`).join("")}</div>` : ""; }).join("")}`;
+  const cm = (c) => {
+    const isNew = !c; c = c || { kind: "expense", active: true };
+    modal({
+      title: isNew ? "صنف جديد" : "تعديل صنف",
+      body: `${field("name", "اسم الصنف", c.name, { req: true })}${selectField("kind", "النوع", Object.entries({ expense: "مصروف عام", daily: "يوميات", salary: "مرتبات", advance: "سلف" }), c.kind)}
+        <label class="check"><input type="checkbox" name="active" ${c.active ? "checked" : ""}> مفعل</label>
+        ${!isNew && can("delete") ? `<button type="button" class="btn danger block" style="margin:10px 0" data-act="del">حذف</button>` : ""}<div style="height:10px"></div>`,
+      acts: { del: async () => { await q(sb.from("expense_categories").update({ deleted_at: new Date().toISOString() }).eq("id", c.id)); closeModal(); await loadExpCats(); catsTab(); } },
+      onSubmit: async (fd) => {
+        const f = fdObj(fd);
+        if (!f.name) throw new Error("اكتب الاسم");
+        const rec = { name: f.name, kind: f.kind, active: fd.get("active") === "on" };
+        if (isNew) await q(sb.from("expense_categories").insert(rec)); else await q(sb.from("expense_categories").update(rec).eq("id", c.id));
+        closeModal(); toast("تم الحفظ"); await loadExpCats(); catsTab();
+      },
+    });
+  };
+  S.acts.addCat = () => cm(null);
+  S.acts.editCat = (el) => canEd && cm(S.expCats.find((x) => x.id === el.dataset.id));
 }
 
 // ---------------------------------------------------------------- start
