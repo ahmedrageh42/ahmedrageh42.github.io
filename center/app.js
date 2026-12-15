@@ -25,11 +25,14 @@ const DEFAULT_SETTINGS = {
   booking: { enabled: false, sections: ["wash"], slots: ["9 - 12 ص", "12 - 3 م", "3 - 6 م", "6 - 9 م"], note: "" },
   queue: { bays: 2, minutes: 30, sections: ["wash"] },
   reviewLink: "",
+  maint: { intervalKm: 5000, intervalMonths: 6 },
+  targets: { revenue: 0, jobs: 0, washes: 0, subscriptions: 0 },
   inactiveDays: 30,
   topupPackages: [{ pay: 1000, get: 1150 }, { pay: 2000, get: 2400 }],
   templates: {
     ready: "مرحباً {name}\nسيارتك {plate} جاهزة للاستلام من {center}.\nالإجمالي: {total}",
-    review: "شكراً لزيارتك {center} يا {name}\nرأيك يهمنا جداً، قيّمنا من هنا:\n{link}",
+    review: "شكراً لزيارتك {center} يا {name}\nرأيك يهمنا جداً، قيّم تجربتك في دقيقة من هنا:\n{link}",
+    service: "مرحباً {name}\nموعد الصيانة الدورية لسيارتك {plate} ({date}{km}) قرّب.\nاحجز موعدك في {center}: {booking}",
     offer: "مرحباً {name}، وحشتنا في {center}!\n{offer}\n{booking}",
     expiry: "مرحباً {name}، اشتراك الغسيل لسيارتك {plate} ينتهي يوم {date}. للتجديد ردّ على هذه الرسالة.",
     confirm: "مرحباً {name}، تم تأكيد حجزك في {center} يوم {date} {slot}. في انتظارك.",
@@ -76,11 +79,12 @@ const PERMS = [
   ["offers", "العروض"],
   ["stock", "المخزن"],
   ["expenses", "المصاريف والمرتبات واليوميات"],
+  ["suppliers", "الموردين وفواتير الشراء"],
   ["audit", "سجل التعديلات"],
 ];
 const ROLES = {
   manager: { label: "مدير", perms: PERMS.map((p) => p[0]) },
-  supervisor: { label: "مشرف", perms: ["customers_view", "customers_edit", "jobs_create", "jobs_edit", "jobs_approve", "prices_view", "payments", "reports", "delete", "photos_delete", "subscriptions", "wallet", "bookings", "offers", "stock", "expenses"] },
+  supervisor: { label: "مشرف", perms: ["customers_view", "customers_edit", "jobs_create", "jobs_edit", "jobs_approve", "prices_view", "payments", "reports", "delete", "photos_delete", "subscriptions", "wallet", "bookings", "offers", "stock", "expenses", "suppliers"] },
   reception: { label: "استقبال", perms: ["customers_view", "customers_edit", "jobs_create", "jobs_edit", "prices_view", "payments", "subscriptions", "wallet", "bookings"] },
   technician: { label: "فني / عامل", perms: ["customers_view", "jobs_edit"] },
   cashier: { label: "كاشير", perms: ["customers_view", "prices_view", "payments", "reports", "wallet", "expenses"] },
@@ -90,7 +94,7 @@ const TABLES = {
   customers: "العملاء", cars: "السيارات", job_orders: "أوامر الشغل", job_items: "بنود أوامر الشغل",
   job_photos: "الصور", payments: "المدفوعات", services: "الخدمات", technicians: "الفنيين",
   profiles: "المستخدمين", centers: "الإعدادات", subscriptions: "الاشتراكات", sub_visits: "غسلات الاشتراك", plans: "الباقات",
-  wallet_tx: "الرصيد", offers: "العروض", expenses: "المصروفات", expense_categories: "أصناف المصروفات", bookings: "الحجوزات", stock_items: "المخزن", service_recipes: "مستهلكات الخدمات", shifts: "الورديات",
+  wallet_tx: "الرصيد", offers: "العروض", suppliers: "الموردين", supplier_tx: "حركات الموردين", trips: "المشاوير", expenses: "المصروفات", expense_categories: "أصناف المصروفات", bookings: "الحجوزات", stock_items: "المخزن", service_recipes: "مستهلكات الخدمات", shifts: "الورديات",
 };
 const ACTIONS = { INSERT: "إضافة", UPDATE: "تعديل", DELETE: "حذف نهائي", DELETE_SOFT: "حذف (للسلة)", RESTORE: "استعادة", STATUS: "تغيير الحالة" };
 const FIELD_LABELS = {
@@ -122,6 +126,7 @@ const I = {
   car: '<path d="M5 16v3M19 16v3M3 16h18v-4l-2-5H5l-2 5z"/><circle cx="7.5" cy="13" r="1"/><circle cx="16.5" cy="13" r="1"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   wrench: '<path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3z"/><path d="M14.5 6.5 17 4l3 3-2.5 2.5"/>',
 };
 const icon = (n, extra = "") =>
@@ -312,7 +317,12 @@ async function loadContext(uid) {
     throw new Error("الحساب غير مفعل. تواصل مع المدير.");
   }
   S.me = me;
-  S.center = await q(sb.from("centers").select("*").single());
+  S.center = await q(sb.from("centers").select("*").eq("id", me.center_id).single());
+  if (S.center.status !== "active") {
+    await sb.auth.signOut();
+    throw new Error(S.center.status === "pending" ? "حساب المركز قيد المراجعة. سنتواصل معك على رقمك للتفعيل." : "حساب المركز موقوف. تواصل معنا لتجديد الاشتراك.");
+  }
+  S.isPlatform = await sb.rpc("is_platform_admin").then((r) => r.data === true).catch(() => false);
   applySettings();
   const [techs, services, people, plans] = await Promise.all([
     q(sb.from("technicians").select("*").is("deleted_at", null).order("name")),
@@ -333,6 +343,8 @@ function applySettings() {
     booking: { ...DEFAULT_SETTINGS.booking, ...(st.booking || {}) },
     queue: { ...DEFAULT_SETTINGS.queue, ...(st.queue || {}) },
     templates: { ...DEFAULT_SETTINGS.templates, ...(st.templates || {}) },
+    maint: { ...DEFAULT_SETTINGS.maint, ...(st.maint || {}) },
+    targets: { ...DEFAULT_SETTINGS.targets, ...(st.targets || {}) },
     topupPackages: Array.isArray(st.topupPackages) ? st.topupPackages : DEFAULT_SETTINGS.topupPackages,
     payMethods: st.payMethods?.length ? st.payMethods : DEFAULT_SETTINGS.payMethods,
   };
@@ -424,7 +436,8 @@ function renderShell() {
   ].filter(Boolean);
   app.innerHTML = `
     <header class="topbar"><button class="back hidden" id="backBtn" aria-label="رجوع">${icon("back", 'width="22" height="22"')}</button>
-      <h1 id="title"></h1><div id="topAction"></div></header>
+      <h1 id="title"></h1><div id="topAction"></div>
+      <a href="#/notifs" class="icon-btn" style="position:relative" aria-label="الإشعارات">${icon("bell")}<b id="bellDot" class="hidden" style="position:absolute;top:0;inset-inline-start:0;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:var(--bad);color:#fff;font-size:10px;line-height:16px;text-align:center"></b></a></header>
     <main id="main"></main>
     <button class="fab hidden" id="fab">${icon("plus", 'width="20" height="20"')} أمر شغل</button>
     <nav class="nav">${tabs.map(([r, l, i]) => `<a href="#/${r}" data-tab="${r}">${icon(i)}<span>${l}</span>${r === "jobs" ? '<b class="badge-dot hidden" id="pendDot"></b>' : ""}</a>`).join("")}</nav>`;
@@ -459,7 +472,8 @@ const ROUTES = [
   [/^more$/, viewMore], [/^settings$/, viewSettings], [/^services$/, viewServices], [/^techs$/, viewTechs],
   [/^users$/, viewUsers], [/^trash$/, viewTrash], [/^audit$/, viewAudit],
   [/^subs$/, viewSubs], [/^sub\/([\w-]+)$/, viewSub], [/^bookings$/, viewBookings], [/^queue$/, viewQueue],
-  [/^offers$/, viewOffers], [/^expenses$/, viewExpenses], [/^shift$/, viewShift], [/^stock$/, viewStock], [/^carpets$/, viewCarpets],
+  [/^offers$/, viewOffers], [/^expenses$/, viewExpenses], [/^notifs$/, viewNotifs], [/^reminders$/, viewReminders], [/^backups$/, viewBackups],
+  [/^owner$/, viewOwner], [/^suppliers$/, viewSuppliers], [/^trips$/, viewTrips], [/^platform$/, viewPlatform], [/^shift$/, viewShift], [/^stock$/, viewStock], [/^carpets$/, viewCarpets],
 ];
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, "");
@@ -471,6 +485,7 @@ async function route() {
   closeModal();
   const { path, params } = parseHash();
   $$(".nav a").forEach((a) => a.classList.toggle("on", path.startsWith(a.dataset.tab) || (a.dataset.tab === "jobs" && path.startsWith("job")) || (a.dataset.tab === "customers" && path.startsWith("customer"))));
+  refreshBell();
   for (const [re, fn] of ROUTES) {
     const m = path.match(re);
     if (m) {
@@ -536,10 +551,17 @@ async function viewHome() {
     const k = (x) => x.item_status || "received";
     cp = { washing: ci.filter((x) => ["received", "washing", "drying"].includes(k(x))).length, ready: ci.filter((x) => k(x) === "ready").length, inside: ci.filter((x) => k(x) !== "delivered").length };
   }
+  const [tripsToday, dueCars, tgtHtml] = await Promise.all([
+    sb.from("trips").select("id", { count: "exact", head: true }).is("deleted_at", null).eq("status", "pending").eq("trip_date", td).then((r) => r.count || 0, () => 0),
+    can("customers_view") ? sb.from("cars").select("id", { count: "exact", head: true }).is("deleted_at", null).is("last_reminded_at", null).lte("next_service_date", ymd(Date.now() + 7 * 864e5)).gte("next_service_date", ymd(Date.now() - 90 * 864e5)).then((r) => r.count || 0, () => 0) : 0,
+    targetsCard().catch(() => ""),
+  ]);
   const shortcuts = [
     ["#/subs", "جدول الاشتراكات", subsToday.length ? `${Math.max(0, subsLeft)} متبقي من ${subsToday.length}` : ""],
     (can("bookings") || can("jobs_create")) && ["#/bookings", "الحجوزات", newBk ? `${newBk} جديد` : ""],
     ["#/queue", "شاشة الطابور", ""],
+    ["#/trips", "المشاوير", tripsToday ? `${tripsToday} اليوم` : ""],
+    can("customers_view") && ["#/reminders", "تذكير الصيانة", dueCars ? `${dueCars} مستحقة` : ""],
     can("payments") && ["#/shift", "الوردية", ""],
     can("expenses") && ["#/expenses?tab=daily", "اليوميات", ""],
     can("expenses") && ["#/expenses", "المصروفات", ""],
@@ -555,6 +577,7 @@ async function viewHome() {
       ${can("payments") ? `<div class="stat ok"><div class="l">تم تحصيله اليوم</div><div class="v num">${num(collected)}</div><div class="small muted">${esc(S.settings.currency)}</div></div>` : ""}
     </div>
     <div class="chips" style="flex-wrap:wrap">${shortcuts.map(([h, l, b]) => `<a class="chip" href="${h}" style="color:var(--text)">${l}${b ? ` <b style="color:var(--bad)">· ${b}</b>` : ""}</a>`).join("")}</div>
+    ${tgtHtml}
     <div class="card-title"><h3>الأوامر الجارية</h3><a href="#/jobs" class="small">عرض الكل</a></div>
     <div class="list">${open.length ? open.map((j) => jobRow(j, showMoney)).join("") : '<div class="empty">لا توجد أوامر جارية</div>'}</div>`;
   S.acts.go = (el) => (location.hash = el.dataset.to);
@@ -682,6 +705,7 @@ function customerModal(c, onSaved) {
       <div class="grid2">${field("phone", "رقم التليفون", c.phone, { type: "tel", attrs: 'dir="ltr" inputmode="tel"' })}${field("phone2", "رقم آخر", c.phone2, { type: "tel", attrs: 'dir="ltr" inputmode="tel"' })}</div>
       <div class="grid4">${field("phase", lbl("phase"), c.phase)}${field("building", lbl("building"), c.building)}${field("floor", lbl("floor"), c.floor)}${field("apartment", lbl("apartment"), c.apartment)}</div>
       ${field("address_text", "العنوان / وصف المكان (كتابة حرة)", c.address_text, { type: "textarea", ph: "مثال: كمبوند ... بجوار ... — لو مفيش أرقام محددة" })}
+      ${field("location_url", "لينك اللوكيشن على جوجل ماب (اختياري)", c.location_url, { attrs: 'dir="ltr"' })}
       <div class="grid2">${selectField("account_type", "نوع الحساب", [["individual", "فرد"], ["company", "شركة / حساب شهري"]], c.account_type || "individual")}${field("contact_person", "المسؤول (للشركات)", c.contact_person)}
         ${field("loyalty_card", "رقم كارت الولاء (اختياري)", c.loyalty_card)}</div>
       ${field("notes", "ملاحظات", c.notes, { type: "textarea" })}
@@ -693,7 +717,7 @@ function customerModal(c, onSaved) {
       const rec = {
         name: f.name, phone: nul(f.phone), phone2: nul(f.phone2), phase: nul(f.phase), building: nul(f.building),
         floor: nul(f.floor), apartment: nul(f.apartment), address_text: nul(f.address_text), loyalty_card: nul(f.loyalty_card), notes: nul(f.notes),
-        account_type: f.account_type || "individual", contact_person: nul(f.contact_person),
+        account_type: f.account_type || "individual", contact_person: nul(f.contact_person), location_url: nul(f.location_url),
       };
       if (isNew && rec.phone) {
         const dup = await q(sb.from("customers").select("id,name").is("deleted_at", null).or(`phone.eq.${safeQ(rec.phone)},phone2.eq.${safeQ(rec.phone)}`).limit(1));
@@ -722,10 +746,15 @@ function carModal(car, customerId, onSaved) {
     body: `<div class="grid2">${field("plate", "رقم اللوحة", car.plate, { ph: "مثال: ص ب ر 1234" })}${field("make", "الماركة", car.make)}
       ${field("model", "الموديل", car.model)}${field("year", "سنة الصنع", car.year, { type: "number" })}
       ${field("color", "اللون", car.color)}${field("odometer", "العداد (كم)", car.odometer, { type: "number" })}</div>
-      ${field("vin", "رقم الشاسيه", car.vin, { attrs: 'dir="ltr"' })}${field("notes", "ملاحظات", car.notes, { type: "textarea" })}`,
+      ${field("vin", "رقم الشاسيه", car.vin, { attrs: 'dir="ltr"' })}
+      <div class="grid2">${field("next_service_date", "موعد الصيانة القادمة", car.next_service_date || "", { type: "date" })}${field("next_service_km", "عند عداد (كم)", car.next_service_km ?? "", { type: "number" })}</div>
+      ${field("service_interval_km", "كل كم كيلو صيانة لهذه السيارة (فارغ = الافتراضي)", car.service_interval_km ?? "", { type: "number" })}
+      ${field("notes", "ملاحظات", car.notes, { type: "textarea" })}`,
     onSubmit: async (fd) => {
       const f = fdObj(fd);
-      const rec = { plate: nul(f.plate), make: nul(f.make), model: nul(f.model), year: numOrNull(f.year), color: nul(f.color), odometer: numOrNull(f.odometer), vin: nul(f.vin), notes: nul(f.notes) };
+      const rec = { plate: nul(f.plate), make: nul(f.make), model: nul(f.model), year: numOrNull(f.year), color: nul(f.color), odometer: numOrNull(f.odometer), vin: nul(f.vin), notes: nul(f.notes),
+        next_service_date: nul(f.next_service_date), next_service_km: numOrNull(f.next_service_km), service_interval_km: numOrNull(f.service_interval_km) };
+      if (rec.next_service_date !== (car.next_service_date || null)) rec.last_reminded_at = null;
       if (!rec.plate && !rec.make && !rec.model) throw new Error("اكتب رقم اللوحة أو الماركة");
       if (rec.plate) {
         let dq = sb.from("cars").select("id, customers(name)").is("deleted_at", null).eq("plate_norm", normAr(rec.plate)).limit(1);
@@ -1067,9 +1096,11 @@ async function viewJob(id) {
       ${j.review_note ? `<div class="card" style="margin:10px 0 0;background:${j.status === "rejected" ? "var(--bad-soft)" : "var(--warn-soft)"};box-shadow:none;border:0"><b>ملاحظة المراجعة:</b> ${esc(j.review_note)}</div>` : ""}
       ${wf.length ? `<div class="btns" style="margin-top:14px">${wf.map(([v, l, c]) => `<button class="btn ${c}" data-act="status" data-v="${v}">${l}</button>`).join("")}</div>` : ""}
       ${locked ? '<p class="small muted" style="margin:10px 0 0">🔒 الأمر معتمد — التعديل يحتاج مدير أو مشرف</p>' : ""}
-      ${wa && !j.deleted_at && (["approved"].includes(j.status) || (j.status === "delivered" && S.settings.reviewLink)) ? `<div class="btns" style="margin-top:10px">
-        ${j.status === "approved" ? `<button class="btn sm" data-act="waReady">${icon("chat", 'width="15" height="15"')} إبلاغ العميل: جاهزة</button>` : ""}
-        ${j.status === "delivered" && S.settings.reviewLink ? `<button class="btn sm" data-act="waReview">${icon("chat", 'width="15" height="15"')} طلب تقييم جوجل</button>` : ""}</div>` : ""}
+      ${j.rating ? `<div class="card" style="margin:10px 0 0;box-shadow:none;background:${j.rating >= 4 ? "var(--ok-soft)" : "var(--bad-soft)"};border:0"><b>تقييم العميل: ${"★".repeat(j.rating)}${"☆".repeat(5 - j.rating)}</b>${j.rating_note ? `<div class="small">${esc(j.rating_note)}</div>` : ""}</div>` : ""}
+      ${!j.deleted_at ? `<div class="btns" style="margin-top:10px">
+        ${wa && j.status === "approved" ? `<button class="btn sm" data-act="waReady">${icon("chat", 'width="15" height="15"')} إبلاغ العميل: جاهزة</button>` : ""}
+        ${wa && j.status === "delivered" && !j.rating ? `<button class="btn sm" data-act="waReview">${icon("chat", 'width="15" height="15"')} طلب تقييم</button>` : ""}
+        ${(can("jobs_create") || can("bookings")) && j.status !== "cancelled" ? `<button class="btn sm" data-act="trip">جدولة استلام/توصيل</button>` : ""}</div>` : ""}
     </div>
 
     ${(isCarpet && j.pickup_address) || loy || j.loyalty_free || offers.length || appliedOffer || wbal > 0 || (j.section !== "maint" || ins) ? `<div class="card">
@@ -1133,7 +1164,12 @@ async function viewJob(id) {
   const reload = () => viewJob(id);
   const tplVars = () => ({ name: j.customer_name, plate: j.plate || "", center: S.settings.appName, total: `${num(j.total)} ${S.settings.currency}`, number: j.number, link: S.settings.reviewLink || "" });
   S.acts.waReady = () => openWa(j.customer_phone, tpl("ready", tplVars()));
-  S.acts.waReview = () => openWa(j.customer_phone, tpl("review", tplVars()));
+  S.acts.waReview = () => openWa(j.customer_phone, tpl("review", { ...tplVars(), link: rateLink(j.rating_token) }));
+  S.acts.trip = async () => {
+    const c = await q(sb.from("customers").select("*").eq("id", j.customer_id).single());
+    tripModal({ kind: j.status === "approved" || j.status === "delivered" ? "delivery" : "pickup", job_id: j.id, customer_id: c.id, name: c.name, phone: c.phone,
+      address: j.pickup_address || [c.address_text, addrLine(c).replace(/<[^>]+>/g, "")].filter(Boolean)[0] || "", location_url: c.location_url }, () => toast("تمت جدولة المشوار"));
+  };
   S.acts.inspect = () => inspectionModal(j, reload);
   S.acts.loyFree = async () => {
     if (!(await confirmBox(`تطبيق غسلة مجانية؟ سيصبح الخصم ${money(j.subtotal)} ويبدأ الكارت من جديد.`, { ok: "تطبيق", danger: false }))) return;
@@ -1580,7 +1616,14 @@ async function viewMore() {
   const links = [
     ["#/subs", "الاشتراكات وجدول اليوم", "غسيل العمارات والكمبوندات، الباقات، ملصقات QR"],
     (can("bookings") || can("jobs_create")) && ["#/bookings", "الحجوزات", "حجوزات العملاء من الرابط أو التليفون"],
+    can("reports") && can("prices_view") && ["#/owner", "لوحة المالك", "مقارنة الشهر بالسابق، الأهداف، أفضل الخدمات والعمال"],
     ["#/queue", "شاشة الطابور", "ترتيب السيارات ووقت الانتظار"],
+    can("customers_view") && ["#/reminders", "تذكير الصيانة الدورية", "السيارات المستحقة ورسائل واتساب جاهزة"],
+    ["#/trips", "الاستلام والتوصيل", "مشاوير السائق اليومية بالعناوين والخريطة"],
+    can("suppliers") && ["#/suppliers", "الموردين", "فواتير الشراء الآجل والسداد والمستحق"],
+    ["#/notifs", "الإشعارات", "تفعيل الإشعارات على هذا الجهاز"],
+    can("settings") && ["#/backups", "النسخ الاحتياطية", "نسخة أسبوعية تلقائية وتحميل Excel"],
+    S.isPlatform && ["#/platform", "إدارة المراكز المشتركة", "تفعيل وإيقاف المراكز التي تشترك في التطبيق"],
     S.settings.carpetEnabled && ["#/carpets", sec("carpet"), "كل أوردرات السجاد وحالة كل قطعة"],
     (can("offers") || can("customers_view")) && ["#/offers", "العروض والعملاء الغائبين", "رسائل واتساب لمن لم يزرنا من فترة"],
     can("payments") && ["#/shift", "الوردية وتقفيل الخزنة", "مطابقة الدرج مع المسجل"],
@@ -1650,13 +1693,18 @@ async function viewSettings() {
       <div class="card"><h3>شاشة الطابور</h3>
         <div class="grid2">${field("q_bays", "عدد أماكن الغسيل", st.queue.bays, { type: "number" })}${field("q_minutes", "متوسط وقت الغسلة (دقيقة)", st.queue.minutes, { type: "number" })}</div>
         ${checks("q_sec", st.queue.sections)}</div>
+      <div class="card"><h3>الصيانة الدورية</h3>
+        <div class="grid2">${field("mt_km", "كل كم كيلو (افتراضي)", st.maint.intervalKm, { type: "number" })}${field("mt_months", "أو كل كم شهر", st.maint.intervalMonths, { type: "number" })}</div></div>
+      <div class="card"><h3>الأهداف الشهرية</h3><p class="small muted" style="margin-top:0">اتركها صفراً لو لا تريد هدفاً.</p>
+        <div class="grid2">${field("tg_revenue", "الإيرادات", st.targets.revenue || "", { type: "number" })}${field("tg_jobs", "عدد الأوامر", st.targets.jobs || "", { type: "number" })}
+          ${field("tg_washes", "عدد الغسلات", st.targets.washes || "", { type: "number" })}${field("tg_subs", "اشتراكات جديدة", st.targets.subscriptions || "", { type: "number" })}</div></div>
       <div class="card"><h3>الرصيد المدفوع مقدماً</h3>
         ${field("topups", "باقات الشحن (سطر لكل باقة: المدفوع=الرصيد)", (st.topupPackages || []).map((p) => `${p.pay}=${p.get}`).join("\n"), { type: "textarea", attrs: 'dir="ltr"' })}</div>
       <div class="card"><h3>رسائل واتساب</h3>
-        ${field("reviewLink", "رابط تقييم جوجل ماب", st.reviewLink, { attrs: 'dir="ltr"', ph: "https://g.page/r/..." })}
+        ${field("reviewLink", "رابط تقييم جوجل ماب (يظهر للعميل بعد تقييم 4 أو 5 نجوم)", st.reviewLink, { attrs: 'dir="ltr"', ph: "https://g.page/r/..." })}
         ${field("inactiveDays", "العميل يعتبر غائباً بعد (يوم)", st.inactiveDays, { type: "number" })}
         <p class="small muted">المتغيرات: {name} الاسم · {plate} اللوحة · {center} اسم المركز · {total} الإجمالي · {link} رابط التقييم · {offer} العرض · {booking} رابط الحجز · {date} التاريخ · {slot} الموعد</p>
-        ${[["ready", "السيارة جاهزة"], ["review", "طلب التقييم"], ["offer", "عرض للعملاء الغائبين"], ["expiry", "انتهاء الاشتراك"], ["confirm", "تأكيد الحجز"]].map(([k, l]) => field(`tpl_${k}`, l, st.templates[k], { type: "textarea" })).join("")}</div>
+        ${[["ready", "السيارة جاهزة"], ["review", "طلب التقييم (الرابط يفتح صفحة التقييم)"], ["service", "تذكير الصيانة الدورية"], ["offer", "عرض للعملاء الغائبين"], ["expiry", "انتهاء الاشتراك"], ["confirm", "تأكيد الحجز"]].map(([k, l]) => field(`tpl_${k}`, l, st.templates[k], { type: "textarea" })).join("")}</div>
       <div class="card"><h3>أسماء حقول العنوان</h3>
         <div class="grid4">${["phase", "building", "floor", "apartment"].map((k) => field(`lbl_${k}`, DEFAULT_SETTINGS.labels[k], st.labels[k])).join("")}</div>
         <p class="small muted" style="margin:0">مثلاً: «المرحلة» يمكن تغييرها إلى «الكمبوند» أو «الحي».</p></div>
@@ -1688,6 +1736,8 @@ async function viewSettings() {
     st.queue = { bays: Math.max(1, Number(f.q_bays || 2)), minutes: Math.max(5, Number(f.q_minutes || 30)), sections: secs("q_sec") };
     st.topupPackages = (f.topups || "").split("\n").map((l) => l.split("=").map((x) => Number(x.trim()))).filter(([a, b]) => a > 0 && b >= a).map(([pay, get]) => ({ pay, get }));
     st.reviewLink = f.reviewLink || ""; st.inactiveDays = Math.max(1, Number(f.inactiveDays || 30));
+    st.maint = { intervalKm: Math.max(500, Number(f.mt_km || 5000)), intervalMonths: Math.max(1, Number(f.mt_months || 6)) };
+    st.targets = { revenue: Number(f.tg_revenue || 0), jobs: Number(f.tg_jobs || 0), washes: Number(f.tg_washes || 0), subscriptions: Number(f.tg_subs || 0) };
     st.templates = Object.fromEntries(Object.keys(DEFAULT_SETTINGS.templates).map((k) => [k, f[`tpl_${k}`] || DEFAULT_SETTINGS.templates[k]]));
     Object.assign(st, { appName: f.appName, phone: f.phone, currency: f.currency || "ج.م", address: f.address, receiptNote: f.receiptNote });
     st.sections = { maint: f.sec_maint || DEFAULT_SETTINGS.sections.maint, wash: f.sec_wash || DEFAULT_SETTINGS.sections.wash, carpet: f.sec_carpet || DEFAULT_SETTINGS.sections.carpet };
@@ -1720,6 +1770,7 @@ async function viewServices() {
         ${selectField("section", "القسم", secList().map((x) => [x, S.settings.sections[x]]), s.section)}
         <div class="grid2">${field("price", "السعر (اختياري)", s.price ?? "", { type: "number" })}${field("sort", "الترتيب", s.sort, { type: "number" })}</div>
         <label class="check"><input type="checkbox" name="active" ${s.active ? "checked" : ""}> الخدمة مفعلة</label>
+        ${s.section === "maint" || isNew ? `<label class="check"><input type="checkbox" name="is_periodic" ${s.is_periodic ? "checked" : ""}> صيانة دورية (مثل تغيير الزيت) — تُحسب منها مواعيد التذكير</label>` : ""}
         ${!isNew ? '<div id="recipeBox"></div>' : '<p class="small muted">بعد الحفظ يمكنك ربط الخدمة بالمستهلكات (شامبو، واكس...) لحساب تكلفة الغسلة.</p>'}
         ${!isNew && can("delete") ? `<button type="button" class="btn danger block" style="margin:10px 0" data-act="del">حذف الخدمة</button>` : ""}<div style="height:10px"></div>`,
       acts: {
@@ -1735,7 +1786,7 @@ async function viewServices() {
       onSubmit: async (fd) => {
         const f = fdObj(fd);
         if (!f.name) throw new Error("اكتب اسم الخدمة");
-        const rec = { name: f.name, section: f.section, price: numOrNull(f.price), sort: Number(f.sort || 0), active: fd.get("active") === "on" };
+        const rec = { name: f.name, section: f.section, price: numOrNull(f.price), sort: Number(f.sort || 0), active: fd.get("active") === "on", is_periodic: fd.get("is_periodic") === "on" };
         if (isNew) await q(sb.from("services").insert(rec)); else await q(sb.from("services").update(rec).eq("id", s.id));
         closeModal(); toast("تم الحفظ"); reloadList();
       },
@@ -1868,7 +1919,7 @@ async function viewTrash() {
   if (!can("trash")) throw new Error("ليس لديك صلاحية");
   const m = page("السلة", { back: true });
   const tabs = [["job_orders", "أوامر الشغل"], ["customers", "العملاء"], ["cars", "السيارات"], ["job_photos", "الصور"], ["payments", "المدفوعات"], ["services", "الخدمات"], ["technicians", "الفنيين"],
-    ["subscriptions", "الاشتراكات"], ["plans", "الباقات"], ["bookings", "الحجوزات"], ["offers", "العروض"], ["stock_items", "المخزن"], ["expenses", "المصروفات"]];
+    ["subscriptions", "الاشتراكات"], ["plans", "الباقات"], ["bookings", "الحجوزات"], ["offers", "العروض"], ["stock_items", "المخزن"], ["expenses", "المصروفات"], ["suppliers", "الموردين"], ["supplier_tx", "حركات الموردين"], ["trips", "المشاوير"]];
   S.trashTab = S.trashTab || "job_orders";
   const sel = {
     job_orders: "id,number,deleted_at,deleted_by,customers(name)", customers: "id,name,phone,deleted_at,deleted_by",
@@ -1876,12 +1927,15 @@ async function viewTrash() {
     payments: "id,amount,method,deleted_at,deleted_by", services: "id,name,deleted_at,deleted_by", technicians: "id,name,deleted_at,deleted_by",
     subscriptions: "id,deleted_at,deleted_by,customers(name)", plans: "id,name,deleted_at,deleted_by", bookings: "id,name,phone,booking_date,deleted_at,deleted_by",
     offers: "id,name,deleted_at,deleted_by", stock_items: "id,name,deleted_at,deleted_by", expenses: "id,amount,kind,spent_on,notes,deleted_at,deleted_by",
+    suppliers: "id,name,deleted_at,deleted_by", supplier_tx: "id,kind,amount,tx_date,deleted_at,deleted_by,suppliers(name)", trips: "id,kind,name,trip_date,deleted_at,deleted_by",
   };
   const title = (t, r) => ({
     job_orders: `أمر شغل #${r.number} — ${esc(r.customers?.name || "")}`, customers: `${esc(r.name)} ${esc(r.phone || "")}`,
     cars: esc([r.plate, r.make, r.model].filter(Boolean).join(" ") || "سيارة"), job_photos: "صورة", payments: `${money(r.amount)} — ${payLabel(r.method)}`,
     services: esc(r.name), technicians: esc(r.name), subscriptions: `اشتراك — ${esc(r.customers?.name || "")}`, plans: esc(r.name),
     bookings: `${esc(r.name)} — ${fmtDate(r.booking_date, false)}`, offers: esc(r.name), stock_items: esc(r.name),
+    suppliers: esc(r.name), supplier_tx: `${{ bill: "فاتورة", payment: "سداد", return: "مرتجع" }[r.kind]} ${money(r.amount)} — ${esc(r.suppliers?.name || "")}`,
+    trips: `${r.kind === "pickup" ? "استلام" : "توصيل"} — ${esc(r.name || "")} ${fmtDate(r.trip_date, false)}`,
     expenses: `${EXP_KIND[r.kind] || "مصروف"} ${money(r.amount)} — ${fmtDate(r.spent_on, false)}${r.notes ? " · " + esc(r.notes) : ""}`,
   }[t]);
   const load = async () => {
@@ -2564,6 +2618,8 @@ async function shiftExpected(sh) {
   pays.filter((p) => p.method !== "wallet").forEach((p) => (exp[p.method] = (exp[p.method] || 0) + Number(p.amount)));
   exp.cash = (exp.cash || 0) + Number(sh.opening_cash || 0);
   const outs = await q(sb.from("expenses").select("amount,method").eq("created_by", sh.user_id).is("deleted_at", null).gte("created_at", sh.opened_at).lte("created_at", sh.closed_at || new Date().toISOString())).catch(() => []);
+  const sp = await q(sb.from("supplier_tx").select("amount,method").eq("created_by", sh.user_id).eq("kind", "payment").is("deleted_at", null).gte("created_at", sh.opened_at).lte("created_at", sh.closed_at || new Date().toISOString())).catch(() => []);
+  sp.forEach((o) => outs.push({ amount: o.amount, method: o.method || "cash" }));
   outs.forEach((o) => (exp[o.method] = (exp[o.method] || 0) - Number(o.amount)));
   exp._out = outs.reduce((a, o) => a + Number(o.amount), 0);
   return exp;
@@ -2661,19 +2717,26 @@ async function viewStock() {
       acts: {
         editIt: () => im(it),
         delIt: async () => { await q(sb.from("stock_items").update({ deleted_at: new Date().toISOString() }).eq("id", it.id)); closeModal(); viewStock(); },
-        buy: () => modal({
+        buy: async () => { const sups = can("suppliers") ? await q(sb.from("suppliers").select("id,name").is("deleted_at", null).eq("active", true).order("name")).catch(() => []) : []; modal({
           title: `شراء — ${esc(it.name)}`,
-          body: `<div class="grid2">${field("qty", `الكمية (${esc(it.unit)})`, "", { type: "number", req: true })}${field("unit_cost", "تكلفة الوحدة", it.unit_cost, { type: "number" })}</div>${field("notes", "المورد / ملاحظات", "")}`,
+          body: `<div class="grid2">${field("qty", `الكمية (${esc(it.unit)})`, "", { type: "number", req: true })}${field("unit_cost", "تكلفة الوحدة", it.unit_cost, { type: "number" })}</div>
+            ${sups.length ? `<div class="grid2">${selectField("supplier_id", "المورد", [["", "— بدون —"], ...sups.map((x) => [x.id, x.name])], "")}${selectField("pay", "الدفع", [["cash", "كاش الآن"], ["credit", "آجل (على حساب المورد)"]], "cash")}</div>` : ""}
+            ${field("notes", "ملاحظات", "")}`,
           onSubmit: async (fd) => {
             const f = fdObj(fd); const qty = Number(f.qty), cost = Number(f.unit_cost || it.unit_cost);
             if (!(qty > 0)) throw new Error("اكتب الكمية");
-            await q(sb.from("stock_moves").insert({ item_id: it.id, qty, kind: "purchase", unit_cost: cost, notes: nul(f.notes) }));
+            await q(sb.from("stock_moves").insert({ item_id: it.id, qty, kind: "purchase", unit_cost: cost, notes: nul(f.notes) || (f.supplier_id ? sups.find((x) => x.id === f.supplier_id)?.name : null) }));
+            if (f.supplier_id) {
+              const amt = +(qty * cost).toFixed(2);
+              await q(sb.from("supplier_tx").insert({ supplier_id: f.supplier_id, kind: "bill", amount: amt, notes: `${it.name} × ${num(qty)} ${it.unit}` }));
+              if (f.pay === "cash") await q(sb.from("supplier_tx").insert({ supplier_id: f.supplier_id, kind: "payment", amount: amt, method: "cash", notes: "دفع مع الشراء" }));
+            }
             const onHand = Math.max(0, Number(it.on_hand));
             const avg = onHand + qty > 0 ? (onHand * Number(it.unit_cost) + qty * cost) / (onHand + qty) : cost;
             await q(sb.from("stock_items").update({ unit_cost: +avg.toFixed(2) }).eq("id", it.id));
             closeModal(); toast("تمت الإضافة"); viewStock();
           },
-        }),
+        }); },
         count: () => modal({
           title: `جرد — ${esc(it.name)}`, body: `${field("real", `الكمية الفعلية (المسجل ${num(it.on_hand)})`, "", { type: "number", req: true })}${field("notes", "ملاحظات", "")}`,
           onSubmit: async (fd) => {
@@ -3111,6 +3174,411 @@ async function catsTab() {
   };
   S.acts.addCat = () => cm(null);
   S.acts.editCat = (el) => canEd && cm(S.expCats.find((x) => x.id === el.dataset.id));
+}
+
+
+// =====================================================================
+// Platform & growth: reminders, backups, notifications, owner dashboard,
+// targets, ratings, suppliers, trips, multi-center admin
+// =====================================================================
+const appBase = () => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}`;
+const rateLink = (token) => `${appBase()}rate.html?t=${token}`;
+async function loadScript(src, globalName) {
+  if (globalName && window[globalName]) return;
+  await new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("تعذر تحميل الملف")); document.head.appendChild(s); });
+}
+const pct = (a, b) => (b ? Math.round(((a - b) / Math.abs(b)) * 100) : null);
+const delta = (a, b, goodUp = true) => {
+  const p = pct(a, b);
+  if (p === null) return '<span class="small muted">—</span>';
+  const good = goodUp ? p >= 0 : p <= 0;
+  return `<span class="small" style="color:${good ? "var(--ok)" : "var(--bad)"};font-weight:700">${p >= 0 ? "▲" : "▼"} ${Math.abs(p)}%</span>`;
+};
+const bar = (v, max, color = "var(--brand)") => `<div style="height:8px;background:var(--line);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100, Math.round((v / Math.max(1, max)) * 100))}%;background:${color}"></div></div>`;
+
+// ---------------------------------------------------------------- notifications (bell + push)
+const lastSeenKey = () => `sc_notif_seen_${S.me?.id}`;
+async function refreshBell() {
+  try {
+    const seen = localStorage.getItem(lastSeenKey()) || "1970-01-01";
+    const { count } = await sb.from("notifications").select("id", { count: "exact", head: true }).gt("created_at", seen);
+    const b = $("#bellDot");
+    if (b) { b.textContent = count; b.classList.toggle("hidden", !count); }
+  } catch { /* ignore */ }
+}
+async function viewNotifs() {
+  const m = page("الإشعارات", { back: true });
+  const rows = await q(sb.from("notifications").select("*").order("created_at", { ascending: false }).limit(100));
+  const seen = localStorage.getItem(lastSeenKey()) || "1970-01-01";
+  localStorage.setItem(lastSeenKey(), new Date().toISOString());
+  refreshBell();
+  const pushOn = await pushState();
+  m.innerHTML = `
+    <div class="card"><div class="card-title"><h3>إشعارات هذا الجهاز</h3><span class="badge ${pushOn === "on" ? "st-approved" : "st-cancelled"}">${pushOn === "on" ? "مفعلة" : pushOn === "unsupported" ? "غير مدعومة" : "غير مفعلة"}</span></div>
+      ${pushOn === "unsupported" ? `<p class="small muted" style="margin:0">على الآيفون: ثبّت التطبيق أولاً من زر المشاركة ← «إضافة إلى الشاشة الرئيسية»، ثم افتحه من الأيقونة وفعّل الإشعارات.</p>`
+        : pushOn === "on" ? `<button class="btn sm" data-act="pushOff">إيقاف الإشعارات على هذا الجهاز</button> <button class="btn sm" data-act="pushTest">إشعار تجريبي</button>`
+        : `<p class="small muted" style="margin:0 0 8px">يصلك إشعار فوري بالحجوزات الجديدة، والأوامر التي تنتظر اعتمادك، والمخزن القليل، والاشتراكات التي تنتهي، وفروق الورديات، والتقييمات المنخفضة.</p><button class="btn primary" data-act="pushOn">تفعيل الإشعارات</button>`}</div>
+    <div class="list">${rows.map((n) => `<a class="row" href="${esc(n.url || "#/home")}" style="${n.created_at > seen ? "border-color:var(--brand)" : ""}"><div class="main"><div class="t">${esc(n.title)}</div>
+      <div class="s">${n.body ? esc(n.body) + " · " : ""}${fmtDate(n.created_at)}</div></div>${n.created_at > seen ? '<span class="badge st-new">جديد</span>' : ""}</a>`).join("") || '<div class="empty">لا توجد إشعارات</div>'}</div>`;
+  S.acts.pushOn = async () => { await enablePush(); viewNotifs(); };
+  S.acts.pushOff = async () => { await disablePush(); viewNotifs(); };
+  S.acts.pushTest = async () => {
+    const reg = await navigator.serviceWorker.ready;
+    reg.showNotification(S.settings.appName, { body: "الإشعارات تعمل على هذا الجهاز ✓", icon: "icon-192.png", dir: "rtl", lang: "ar" });
+  };
+}
+async function pushState() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window) || !CFG.VAPID_PUBLIC) return "unsupported";
+  try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); return sub && Notification.permission === "granted" ? "on" : "off"; } catch { return "off"; }
+}
+function b64ToBytes(b64) {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+async function enablePush() {
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") return toast("لم يتم السماح بالإشعارات من المتصفح", true);
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(CFG.VAPID_PUBLIC) }));
+  const j = sub.toJSON();
+  await q(sb.from("push_subs").upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 200), user_id: S.me.id }, { onConflict: "endpoint" }));
+  toast("تم تفعيل الإشعارات على هذا الجهاز");
+}
+async function disablePush() {
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (sub) { await sb.from("push_subs").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); }
+  toast("تم إيقاف الإشعارات");
+}
+
+// ---------------------------------------------------------------- maintenance reminders
+async function viewReminders(_, params) {
+  const m = page("تذكير الصيانة الدورية", { back: true });
+  const F = params.f || "due";
+  const today = ymd(new Date());
+  let qy = sb.from("cars_due_v").select("*").order("next_service_date");
+  if (F === "due") qy = qy.lte("next_service_date", ymd(Date.now() + 7 * 864e5)).gte("next_service_date", ymd(Date.now() - 90 * 864e5));
+  if (F === "month") qy = qy.lte("next_service_date", ymd(Date.now() + 31 * 864e5)).gte("next_service_date", today);
+  const rows = await q(qy.limit(500));
+  const list = F === "done" ? rows.filter((r) => r.last_reminded_at) : F === "due" ? rows : rows;
+  const chips = [["due", "مستحقة (خلال أسبوع)"], ["month", "خلال شهر"], ["all", "كل المواعيد"]];
+  m.innerHTML = `<div class="chips">${chips.map(([v, l]) => `<button class="chip ${F === v ? "on" : ""}" data-act="f" data-v="${v}">${l}</button>`).join("")}</div>
+    <p class="small muted">الموعد القادم يُحسب تلقائياً عند تسليم أمر صيانة (العداد + ${num(S.settings.maint?.intervalKm || 5000)} كم، أو بعد ${S.settings.maint?.intervalMonths || 6} شهور). تقدر تغيّر المدة من الإعدادات، ومن «الخدمات» تحدد الخدمات التي تُحسب منها (مثل تغيير الزيت).</p>
+    <div class="list">${list.map((r) => `<div class="row" style="${r.last_reminded_at ? "opacity:.6" : ""}"><div class="main" data-act="cust" data-id="${r.customer_id}">
+      <div class="t">${esc(r.plate || [r.make, r.model].filter(Boolean).join(" ") || "سيارة")} · ${esc(r.customer_name)}</div>
+      <div class="s">${fmtDate(r.next_service_date, false)} ${r.days_left < 0 ? `<b style="color:var(--bad)">(متأخرة ${-r.days_left} يوم)</b>` : r.days_left === 0 ? "<b>(اليوم)</b>" : `(بعد ${r.days_left} يوم)`}${r.next_service_km ? ` · عند ${num(r.next_service_km)} كم` : ""}</div>
+      ${r.last_reminded_at ? `<div class="s">تم التذكير ${fmtDate(r.last_reminded_at, false)}</div>` : ""}</div>
+      ${r.customer_phone ? `<button class="btn sm ok" data-act="wa" data-id="${r.id}">واتساب</button>` : ""}</div>`).join("") || '<div class="empty">لا توجد سيارات مستحقة</div>'}</div>`;
+  S.acts.f = (el) => (location.hash = `#/reminders?f=${el.dataset.v}`);
+  S.acts.cust = (el) => (location.hash = `#/customer/${el.dataset.id}`);
+  S.acts.wa = async (el) => {
+    const r = rows.find((x) => x.id === el.dataset.id);
+    openWa(r.customer_phone, tpl("service", { name: r.customer_name, plate: r.plate || "", center: S.settings.appName, date: fmtDate(r.next_service_date, false), km: r.next_service_km ? ` — عند ${num(r.next_service_km)} كم` : "", booking: S.settings.booking?.enabled ? bookingLink() : "" }));
+    await sb.from("cars").update({ last_reminded_at: new Date().toISOString() }).eq("id", r.id);
+    el.closest(".row").style.opacity = ".6";
+  };
+}
+
+// ---------------------------------------------------------------- backups
+async function viewBackups() {
+  if (!can("settings")) throw new Error("ليس لديك صلاحية");
+  const m = page("النسخ الاحتياطية", { back: true });
+  const rows = await q(sb.from("backups").select("id,kind,size_bytes,created_at").order("created_at", { ascending: false }));
+  m.innerHTML = `<div class="card"><p style="margin-top:0">كل يوم جمعة تُعمل نسخة تلقائية من كل بيانات المركز، ويوصلك إشعار. حمّل الملف واحفظه على الموبايل أو جوجل درايف، حتى يكون معك نسخة خارج النظام.</p>
+      <div class="btns"><button class="btn primary" data-act="now">عمل نسخة الآن وتحميلها</button></div></div>
+    <div class="list">${rows.map((b) => `<div class="row" data-act="dl" data-id="${b.id}"><div class="main"><div class="t">${fmtDate(b.created_at)}</div>
+      <div class="s">${b.kind === "auto" ? "تلقائية" : "يدوية"} · ${num(Math.round((b.size_bytes || 0) / 1024))} KB</div></div><button class="btn sm">تحميل Excel</button></div>`).join("") || '<div class="empty">لا توجد نسخ بعد</div>'}</div>
+    <p class="small muted">يُحتفظ بآخر 8 نسخ.</p>`;
+  const download = async (id) => {
+    toast("جاري تجهيز الملف...");
+    const [b] = await Promise.all([q(sb.from("backups").select("data,created_at").eq("id", id).single()), loadScript("xlsx.full.min.js", "XLSX")]);
+    const wb = XLSX.utils.book_new();
+    Object.entries(b.data).forEach(([t, rowsT]) => {
+      const flat = (rowsT || []).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v !== null && typeof v === "object" ? JSON.stringify(v) : v])));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(flat.length ? flat : [{}]), t.slice(0, 31));
+    });
+    XLSX.writeFile(wb, `backup_${ymd(b.created_at)}.xlsx`);
+  };
+  S.acts.dl = (el) => download(el.dataset.id).catch(fail);
+  S.acts.now = async () => { const { data, error } = await sb.rpc("backup_now"); if (error) throw error; await download(data); viewBackups(); };
+}
+
+// ---------------------------------------------------------------- owner dashboard + targets
+async function monthStats(month) {
+  const [from, to] = monthRange(month);
+  const fromTs = new Date(from + "T00:00:00").toISOString();
+  const toD = new Date(to + "T00:00:00"); toD.setDate(toD.getDate() + 1);
+  const toTs = toD.toISOString();
+  const [jobs, pays, exps, newCust, newSubs, items] = await Promise.all([
+    fetchAll(() => sb.from("jobs_v").select("id,section,status,total,cost,balance,created_at,technician_id,tech,rating,customer_id").is("deleted_at", null).gte("created_at", fromTs).lt("created_at", toTs)),
+    can("payments") ? fetchAll(() => sb.from("payments").select("amount,method,kind").is("deleted_at", null).gte("created_at", fromTs).lt("created_at", toTs)) : [],
+    can("expenses") || can("reports") ? fetchAll(() => sb.from("expenses").select("amount,kind").is("deleted_at", null).gte("spent_on", from).lte("spent_on", to)).catch(() => []) : [],
+    sb.from("customers").select("id", { count: "exact", head: true }).is("deleted_at", null).gte("created_at", fromTs).lt("created_at", toTs).then((r) => r.count || 0),
+    sb.from("subscriptions").select("id", { count: "exact", head: true }).is("deleted_at", null).gte("created_at", fromTs).lt("created_at", toTs).then((r) => r.count || 0),
+    fetchAll(() => sb.from("items_v").select("description,service_id,qty,unit_price,status,job_deleted").is("job_deleted", null).gte("job_date", fromTs).lt("job_date", toTs)),
+  ]);
+  const valid = jobs.filter((j) => !["cancelled", "rejected"].includes(j.status));
+  const revenue = valid.reduce((a, j) => a + Number(j.total), 0);
+  const cost = valid.reduce((a, j) => a + Number(j.cost), 0);
+  const expenses = exps.reduce((a, e) => a + Number(e.amount), 0);
+  const rated = valid.filter((j) => j.rating);
+  return {
+    jobs: valid, revenue, cost, expenses, net: revenue - cost - expenses,
+    collected: pays.filter((p) => p.method !== "wallet").reduce((a, p) => a + Number(p.amount), 0),
+    count: valid.length, wash: valid.filter((j) => j.section === "wash").length, avg: valid.length ? revenue / valid.length : 0,
+    newCust, newSubs, rating: rated.length ? rated.reduce((a, j) => a + j.rating, 0) / rated.length : null, ratedN: rated.length,
+    low: rated.filter((j) => j.rating <= 3).length,
+    items: items.filter((i) => !["cancelled", "rejected"].includes(i.status)),
+  };
+}
+async function viewOwner(_, params) {
+  if (!can("reports") || !can("prices_view")) throw new Error("ليس لديك صلاحية");
+  const m = page("لوحة المالك");
+  const month = params.m || monthNow();
+  const [y, mm] = month.split("-").map(Number);
+  const prev = ymd(new Date(y, mm - 2, 1)).slice(0, 7);
+  m.innerHTML = `${field("m", "الشهر", month, { type: "month", attrs: 'id="owM"' })}<div id="owB"><div class="loader"></div></div>`;
+  $("#owM").addEventListener("change", (e) => (location.hash = `#/owner?m=${e.target.value}`));
+  const [a, b] = await Promise.all([monthStats(month), monthStats(prev)]);
+  const T = S.settings.targets || {};
+  const card = (l, v, pv, cls = "", goodUp = true, fmt = num) => `<div class="stat ${cls}"><div class="l">${l}</div><div class="v num">${fmt(v)}</div><div>${delta(v, pv, goodUp)} <span class="small muted">الشهر السابق ${fmt(pv)}</span></div></div>`;
+  // top services
+  const svc = new Map();
+  a.items.forEach((i) => { const k = i.service_id || normAr(i.description); const o = svc.get(k) || { name: i.description, n: 0, v: 0 }; o.n += Number(i.qty); o.v += i.qty * i.unit_price; svc.set(k, o); });
+  const top = [...svc.values()].sort((x, z) => z.v - x.v).slice(0, 6);
+  const maxTop = Math.max(1, ...top.map((t) => t.v));
+  // weekday
+  const wd = Array(7).fill(0);
+  a.jobs.forEach((j) => (wd[new Date(j.created_at).getDay()] += Number(j.total)));
+  const maxWd = Math.max(1, ...wd);
+  // techs
+  const tech = new Map();
+  a.jobs.filter((j) => j.tech).forEach((j) => { const o = tech.get(j.tech) || { n: 0, v: 0 }; o.n++; o.v += Number(j.total); tech.set(j.tech, o); });
+  const techs = [...tech].sort((x, z) => z[1].v - x[1].v).slice(0, 5);
+  const secs = secList().map((s) => [s, a.jobs.filter((j) => j.section === s).reduce((x, j) => x + Number(j.total), 0)]);
+  const tgt = (l, v, t) => (t ? `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between" class="small"><b>${l}</b><span class="num">${num(Math.round(v))} / ${num(t)} (${Math.round((v / t) * 100)}%)</span></div>${bar(v, t, v >= t ? "var(--ok)" : "var(--brand)")}</div>` : "");
+  $("#owB").innerHTML = `
+    <div class="stats">
+      ${card("الإيرادات", a.revenue, b.revenue, "brand")}
+      ${card("صافي الربح", a.net, b.net, a.net >= 0 ? "ok" : "bad")}
+      ${card("المصروفات والمرتبات", a.expenses, b.expenses, "bad", false)}
+      ${card("المحصّل", a.collected, b.collected, "ok")}
+      ${card("عدد الأوامر", a.count, b.count)}
+      ${card("متوسط الفاتورة", Math.round(a.avg), Math.round(b.avg))}
+      ${card("عملاء جدد", a.newCust, b.newCust)}
+      ${card("اشتراكات جديدة", a.newSubs, b.newSubs)}
+      <div class="stat ${a.rating && a.rating < 4 ? "warn" : "ok"}"><div class="l">متوسط التقييم</div><div class="v num">${a.rating ? a.rating.toFixed(1) + " ★" : "—"}</div><div class="small muted">${a.ratedN} تقييم${a.low ? ` · <b style="color:var(--bad)">${a.low} منخفض</b>` : ""}</div></div>
+    </div>
+    ${T.revenue || T.jobs || T.washes || T.subscriptions ? `<div class="card"><h3>الأهداف</h3>${tgt("الإيرادات", a.revenue, T.revenue)}${tgt("عدد الأوامر", a.count, T.jobs)}${tgt("غسلات", a.wash, T.washes)}${tgt("اشتراكات جديدة", a.newSubs, T.subscriptions)}</div>` : `<div class="card small muted">حدد أهدافك الشهرية من الإعدادات العامة ← الأهداف الشهرية.</div>`}
+    <div class="card"><h3>الإيراد حسب القسم</h3>${secs.map(([s, v]) => `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between" class="small"><span>${sec(s)}</span><b class="num">${num(v)}</b></div>${bar(v, Math.max(1, ...secs.map((x) => x[1])))}</div>`).join("")}</div>
+    <div class="card"><h3>أكثر الخدمات دخلاً</h3>${top.map((t) => `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between" class="small"><span>${esc(t.name)} <span class="muted">(${num(t.n)})</span></span><b class="num">${num(t.v)}</b></div>${bar(t.v, maxTop, "var(--ok)")}</div>`).join("") || '<div class="muted small">لا يوجد</div>'}</div>
+    <div class="card"><h3>أيام الأسبوع</h3>${wd.map((v, i) => `<div style="display:grid;grid-template-columns:70px 1fr 70px;gap:8px;align-items:center;margin-bottom:6px" class="small"><span>${WEEKDAYS[i]}</span>${bar(v, maxWd, "var(--info)")}<b class="num" style="text-align:end">${num(v)}</b></div>`).join("")}</div>
+    ${techs.length ? `<div class="card"><h3>أفضل الفنيين / العمال</h3><table class="tbl"><tbody>${techs.map(([n, o]) => `<tr><td>${esc(n)}</td><td class="n">${o.n} أمر</td><td class="n"><b>${num(o.v)}</b></td></tr>`).join("")}</tbody></table></div>` : ""}`;
+}
+async function targetsCard() {
+  const T = S.settings.targets || {};
+  if (!(T.revenue || T.jobs || T.washes || T.subscriptions) || !can("reports") || !can("prices_view")) return "";
+  const a = await monthStats(monthNow()).catch(() => null);
+  if (!a) return "";
+  const day = new Date().getDate(), days = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
+  const row = (l, v, t) => (t ? `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between" class="small"><b>${l}</b><span class="num">${num(Math.round(v))} / ${num(t)}</span></div>${bar(v, t, v / t >= day / days ? "var(--ok)" : "var(--warn)")}</div>` : "");
+  return `<a class="card" href="#/owner" style="display:block;color:var(--text)"><div class="card-title"><h3>أهداف الشهر</h3><span class="small muted">مر ${day} من ${days} يوم</span></div>
+    ${row("الإيرادات", a.revenue, T.revenue)}${row("عدد الأوامر", a.count, T.jobs)}${row("غسلات", a.wash, T.washes)}${row("اشتراكات جديدة", a.newSubs, T.subscriptions)}</a>`;
+}
+
+// ---------------------------------------------------------------- suppliers
+async function viewSuppliers() {
+  if (!can("suppliers")) throw new Error("ليس لديك صلاحية");
+  const m = page("الموردين", { back: true, action: `<button class="btn primary sm" data-act="add">${icon("plus", 'width="16" height="16"')} مورد</button>` });
+  const rows = await q(sb.from("suppliers_v").select("*").is("deleted_at", null).order("name"));
+  const total = rows.reduce((a, r) => a + Math.max(0, Number(r.balance)), 0);
+  m.innerHTML = `<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat bad"><div class="l">إجمالي المستحق للموردين</div><div class="v num">${num(total)}</div></div><div class="stat"><div class="l">عدد الموردين</div><div class="v">${rows.length}</div></div></div>
+    <div class="list">${rows.map((r) => `<div class="row" data-act="open" data-id="${r.id}"><div class="main"><div class="t">${esc(r.name)}</div>
+      <div class="s">${r.phone ? `<span dir="ltr">${esc(r.phone)}</span> · ` : ""}${r.next_due ? `أقرب استحقاق ${fmtDate(r.next_due, false)}` : r.last_tx ? `آخر حركة ${fmtDate(r.last_tx, false)}` : "لا توجد حركات"}</div></div>
+      <div class="end"><div class="num" style="font-weight:800;color:${Number(r.balance) > 0.009 ? "var(--bad)" : "var(--ok)"}">${num(r.balance)}</div><div class="small muted">مستحق</div></div></div>`).join("") || '<div class="empty">أضف الموردين (مستلزمات الغسيل، قطع الغيار، الكيماويات...)</div>'}</div>`;
+  S.acts.add = () => supplierModal(null, viewSuppliers);
+  S.acts.open = (el) => supplierSheet(rows.find((r) => r.id === el.dataset.id), viewSuppliers);
+}
+function supplierModal(s, onDone) {
+  const isNew = !s; s = s || { active: true };
+  modal({
+    title: isNew ? "مورد جديد" : "تعديل مورد",
+    body: `${field("name", "اسم المورد", s.name, { req: true })}${field("phone", "التليفون", s.phone, { type: "tel", attrs: 'dir="ltr"' })}${field("notes", "ملاحظات", s.notes, { type: "textarea" })}
+      ${!isNew && can("delete") ? `<button type="button" class="btn danger block" style="margin-bottom:10px" data-act="del">حذف المورد</button>` : ""}`,
+    acts: { del: async () => { await q(sb.from("suppliers").update({ deleted_at: new Date().toISOString() }).eq("id", s.id)); closeModal(); onDone?.(); } },
+    onSubmit: async (fd) => {
+      const f = fdObj(fd); if (!f.name) throw new Error("اكتب الاسم");
+      const rec = { name: f.name, phone: nul(f.phone), notes: nul(f.notes) };
+      if (isNew) await q(sb.from("suppliers").insert(rec)); else await q(sb.from("suppliers").update(rec).eq("id", s.id));
+      closeModal(); toast("تم الحفظ"); onDone?.();
+    },
+  });
+}
+async function supplierSheet(s, onDone) {
+  const tx = await q(sb.from("supplier_tx").select("*").eq("supplier_id", s.id).is("deleted_at", null).order("tx_date", { ascending: false }).order("created_at", { ascending: false }));
+  const K = { bill: "فاتورة", payment: "سداد", return: "مرتجع" };
+  modal({
+    title: esc(s.name), noForm: true, wide: true,
+    body: `<div class="stats" style="grid-template-columns:repeat(3,1fr)"><div class="stat"><div class="l">الفواتير</div><div class="v num" style="font-size:18px">${num(s.bills)}</div></div>
+        <div class="stat ok"><div class="l">المسدد</div><div class="v num" style="font-size:18px">${num(s.paid)}</div></div><div class="stat bad"><div class="l">المستحق</div><div class="v num" style="font-size:18px">${num(s.balance)}</div></div></div>
+      <div class="btns" style="margin-bottom:12px"><button class="btn" data-act="bill">+ فاتورة شراء</button><button class="btn ok" data-act="pay">سداد</button><button class="btn" data-act="ret">مرتجع</button><button class="btn" data-act="edit">تعديل</button>
+        ${s.phone ? `<a class="btn" href="tel:${esc(s.phone)}">اتصال</a>` : ""}</div>
+      <div class="tbl-wrap"><table class="tbl"><tbody>${tx.map((t) => `<tr><td>${K[t.kind]}${t.ref ? ` <span class="small muted">${esc(t.ref)}</span>` : ""}</td><td class="n" style="color:${t.kind === "bill" ? "var(--bad)" : "var(--ok)"}">${num(t.amount)}</td>
+        <td class="small muted">${fmtDate(t.tx_date, false)}${t.due_date ? ` · يستحق ${fmtDate(t.due_date, false)}` : ""}</td><td class="small muted">${esc(t.notes || "")}</td>
+        ${can("delete") ? `<td><button class="icon-btn" data-act="delTx" data-id="${t.id}">${icon("trash")}</button></td>` : ""}</tr>`).join("") || '<tr><td class="muted">لا توجد حركات</td></tr>'}</tbody></table></div>`,
+    acts: {
+      edit: () => supplierModal(s, onDone),
+      bill: () => supplierTxModal(s, "bill", onDone),
+      pay: () => supplierTxModal(s, "payment", onDone, Math.max(0, Number(s.balance))),
+      ret: () => supplierTxModal(s, "return", onDone),
+      delTx: async (el) => { if (await confirmBox("حذف هذه الحركة؟", { ok: "حذف" })) { await q(sb.from("supplier_tx").update({ deleted_at: new Date().toISOString() }).eq("id", el.dataset.id)); closeModal(); onDone?.(); } },
+    },
+  });
+}
+function supplierTxModal(s, kind, onDone, amount = "") {
+  modal({
+    title: { bill: "فاتورة شراء", payment: "سداد للمورد", return: "مرتجع للمورد" }[kind] + " — " + esc(s.name),
+    body: `<div class="grid2">${field("amount", "المبلغ", amount ? (+amount).toFixed(2).replace(/\.00$/, "") : "", { type: "number", req: true })}${field("tx_date", "التاريخ", ymd(new Date()), { type: "date" })}
+      ${kind === "bill" ? field("due_date", "تاريخ الاستحقاق (لو آجل)", "", { type: "date" }) : selectField("method", "طريقة الدفع", S.settings.payMethods.map((x) => [x.id, x.label]), "cash")}
+      ${field("ref", kind === "bill" ? "رقم الفاتورة" : "مرجع", "")}</div>
+      ${kind === "bill" ? `<label class="check"><input type="checkbox" name="paidNow"> تم الدفع كاش الآن (ليست آجل)</label>` : ""}
+      ${field("notes", "ملاحظات", "", { type: "textarea" })}
+      ${kind === "bill" ? `<div class="field"><label>صورة الفاتورة (اختياري)</label><input class="input" type="file" accept="image/*" id="stImg"></div>` : ""}`,
+    onSubmit: async (fd) => {
+      const f = fdObj(fd);
+      const amt = Number(f.amount); if (!(amt > 0)) throw new Error("اكتب المبلغ");
+      const rec = { supplier_id: s.id, kind, amount: amt, tx_date: f.tx_date, due_date: nul(f.due_date), method: kind === "bill" ? null : f.method, ref: nul(f.ref), notes: nul(f.notes) };
+      const img = $("#stImg")?.files?.[0];
+      if (img) {
+        rec.photo_path = `${S.center.id}/suppliers/${crypto.randomUUID()}.jpg`;
+        const { error } = await sb.storage.from("photos").upload(rec.photo_path, await compressImage(img, 1600, 0.75), { contentType: "image/jpeg" });
+        if (error) throw error;
+      }
+      await q(sb.from("supplier_tx").insert(rec));
+      if (kind === "bill" && fd.get("paidNow") === "on") await q(sb.from("supplier_tx").insert({ supplier_id: s.id, kind: "payment", amount: amt, tx_date: f.tx_date, method: "cash", ref: nul(f.ref), notes: "دفع مع الفاتورة" }));
+      closeModal(); toast("تم الحفظ"); onDone?.();
+    },
+  });
+}
+
+// ---------------------------------------------------------------- pickup & delivery trips
+const TRIP_KIND = { pickup: "استلام", delivery: "توصيل" };
+const mapsUrl = (t) => t.location_url || (t.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(t.address)}` : "");
+function tripModal(t, onDone) {
+  const isNew = !t?.id; t = t || {};
+  const drivers = S.techs.filter((x) => x.active);
+  const slots = S.settings.booking?.slots || [];
+  modal({
+    title: isNew ? "مشوار جديد" : "تعديل مشوار",
+    body: `<div class="seg" style="margin-bottom:12px">${Object.entries(TRIP_KIND).map(([k, l]) => `<button type="button" data-act="k" data-v="${k}" class="${(t.kind || "pickup") === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <input type="hidden" name="kind" value="${t.kind || "pickup"}">
+      <div class="grid2">${field("name", "اسم العميل", t.name, { req: true })}${field("phone", "التليفون", t.phone, { type: "tel", attrs: 'dir="ltr"' })}</div>
+      ${field("address", "العنوان", t.address, { type: "textarea", req: true })}
+      ${field("location_url", "لينك اللوكيشن (جوجل ماب — اختياري)", t.location_url, { attrs: 'dir="ltr"' })}
+      <div class="grid2">${field("trip_date", "اليوم", t.trip_date || ymd(new Date()), { type: "date" })}${slots.length ? selectField("slot", "الموعد", [["", "—"], ...slots.map((s) => [s, s])], t.slot || "") : field("slot", "الموعد", t.slot)}</div>
+      ${selectField("driver_id", "السائق / المندوب", [["", "—"], ...drivers.map((d) => [d.id, d.name])], t.driver_id || "")}
+      ${field("notes", "ملاحظات", t.notes, { type: "textarea" })}
+      ${!isNew && can("delete") ? `<button type="button" class="btn danger block" style="margin-bottom:10px" data-act="del">حذف المشوار</button>` : ""}`,
+    acts: {
+      k: (el) => { $$("#modal [data-act=k]").forEach((b) => b.classList.toggle("on", b === el)); $("#modal [name=kind]").value = el.dataset.v; },
+      del: async () => { await q(sb.from("trips").update({ deleted_at: new Date().toISOString() }).eq("id", t.id)); closeModal(); onDone?.(); },
+    },
+    onSubmit: async (fd) => {
+      const f = fdObj(fd);
+      const rec = { kind: f.kind, name: f.name, phone: nul(f.phone), address: f.address, location_url: nul(f.location_url), trip_date: f.trip_date, slot: nul(f.slot), driver_id: nul(f.driver_id), notes: nul(f.notes),
+        job_id: t.job_id || null, booking_id: t.booking_id || null, customer_id: t.customer_id || null };
+      if (!rec.address) throw new Error("اكتب العنوان");
+      if (isNew) await q(sb.from("trips").insert(rec)); else await q(sb.from("trips").update(rec).eq("id", t.id));
+      closeModal(); toast("تم الحفظ"); onDone?.();
+    },
+  });
+}
+async function viewTrips(_, params) {
+  const m = page("الاستلام والتوصيل", { action: can("jobs_create") || can("bookings") ? `<button class="btn primary sm" data-act="add">${icon("plus", 'width="16" height="16"')} مشوار</button>` : "" });
+  const date = params.d || ymd(new Date());
+  const drv = S.tripDrv || "";
+  let qy = sb.from("trips").select("*, job_orders(number)").is("deleted_at", null).eq("trip_date", date).order("slot").order("created_at");
+  if (drv) qy = qy.eq("driver_id", drv);
+  const rows = await q(qy);
+  const late = await q(sb.from("trips").select("id", { count: "exact", head: true }).is("deleted_at", null).eq("status", "pending").lt("trip_date", ymd(new Date()))).catch(() => null);
+  const pending = rows.filter((r) => r.status === "pending").length;
+  m.innerHTML = `<div class="grid2">${field("d", "اليوم", date, { type: "date", attrs: 'id="trD"' })}${selectField("drv", "السائق", [["", "الكل"], ...S.techs.filter((t) => t.active).map((t) => [t.id, t.name])], drv, 'id="trDrv"')}</div>
+    <div class="card" style="display:flex;justify-content:space-between"><b>${rows.length} مشوار</b><span>${pending ? `<b style="color:var(--warn)">${pending} لم يتم</b>` : '<b style="color:var(--ok)">كله تم ✓</b>'}</span></div>
+    <div class="list">${rows.map((t) => `<div class="card" style="margin:0;${t.status !== "pending" ? "opacity:.65" : ""}">
+      <div class="card-title"><div><span class="badge ${t.kind === "pickup" ? "st-new" : "st-in_progress"}">${TRIP_KIND[t.kind]}</span> <b>${esc(t.name || "")}</b>${t.job_orders ? ` <a class="small" href="#/job/${t.job_id}">#${t.job_orders.number}</a>` : ""}</div>
+        <span class="badge ${{ pending: "st-pending_approval", done: "st-approved", failed: "st-rejected" }[t.status]}">${{ pending: "لم يتم", done: "تم ✓", failed: "لم ينجح" }[t.status]}</span></div>
+      <div class="small">${esc(t.address || "")}</div>
+      <div class="small muted">${t.slot ? esc(t.slot) + " · " : ""}${t.driver_id ? esc(S.techs.find((x) => x.id === t.driver_id)?.name || "") : "بدون سائق"}${t.notes ? " · " + esc(t.notes) : ""}</div>
+      <div class="btns" style="margin-top:10px">${mapsUrl(t) ? `<a class="btn sm" target="_blank" href="${esc(mapsUrl(t))}">الخريطة</a>` : ""}
+        ${t.phone ? `<a class="btn sm" href="tel:${esc(t.phone)}">اتصال</a><button class="btn sm" data-act="wa" data-id="${t.id}">واتساب</button>` : ""}
+        ${t.status === "pending" && can("jobs_edit") ? `<button class="btn sm ok" data-act="done" data-id="${t.id}">تم</button><button class="btn sm danger" data-act="failed" data-id="${t.id}">لم ينجح</button>` : ""}
+        ${can("jobs_create") || can("bookings") ? `<button class="btn sm" data-act="edit" data-id="${t.id}">تعديل</button>` : ""}</div></div>`).join("") || '<div class="empty">لا توجد مشاوير في هذا اليوم</div>'}</div>
+    ${late?.count ? `<p class="small" style="color:var(--bad)">${late.count} مشوار من أيام سابقة لم يتم — غيّر التاريخ لمراجعتها.</p>` : ""}`;
+  $("#trD").addEventListener("change", (e) => (location.hash = `#/trips?d=${e.target.value}`));
+  $("#trDrv").addEventListener("change", (e) => { S.tripDrv = e.target.value; viewTrips(null, { d: date }); });
+  const reload = () => viewTrips(null, { d: date });
+  S.acts.add = () => tripModal({ trip_date: date }, reload);
+  S.acts.edit = (el) => tripModal(rows.find((r) => r.id === el.dataset.id), reload);
+  S.acts.wa = (el) => { const t = rows.find((r) => r.id === el.dataset.id); openWa(t.phone, `مرحباً ${t.name || ""}، مندوب ${S.settings.appName} في الطريق إليك ${t.kind === "pickup" ? "للاستلام" : "للتوصيل"}.`); };
+  S.acts.failed = (el) => modal({
+    title: "لم ينجح المشوار", body: field("notes", "السبب", "", { type: "textarea", req: true }), submit: "حفظ", danger: true,
+    onSubmit: async (fd) => { await q(sb.from("trips").update({ status: "failed", notes: fdObj(fd).notes, done_at: new Date().toISOString() }).eq("id", el.dataset.id)); closeModal(); reload(); },
+  });
+  S.acts.done = (el) => modal({
+    title: "تأكيد المشوار",
+    body: `<div class="field"><label>صورة (اختياري)</label><input class="input" type="file" accept="image/*" id="trImg"></div>${field("notes", "ملاحظات", "")}`,
+    submit: "تم",
+    onSubmit: async (fd) => {
+      const t = rows.find((r) => r.id === el.dataset.id);
+      const rec = { status: "done", done_at: new Date().toISOString() };
+      if (fdObj(fd).notes) rec.notes = fdObj(fd).notes;
+      const img = $("#trImg")?.files?.[0];
+      if (img) {
+        rec.photo_path = `${S.center.id}/trips/${crypto.randomUUID()}.jpg`;
+        const { error } = await sb.storage.from("photos").upload(rec.photo_path, await compressImage(img, 1400, 0.75), { contentType: "image/jpeg" });
+        if (error) throw error;
+      }
+      await q(sb.from("trips").update(rec).eq("id", t.id));
+      closeModal(); toast("تم"); reload();
+    },
+  });
+}
+
+// ---------------------------------------------------------------- platform admin (centers)
+async function viewPlatform() {
+  const m = page("إدارة المراكز المشتركة", { back: true });
+  const { data, error } = await sb.rpc("platform_centers");
+  if (error) throw error;
+  const rows = data || [];
+  const signup = `${appBase()}signup.html`;
+  const ST = { pending: ["قيد المراجعة", "st-pending_approval"], active: ["مفعل", "st-approved"], suspended: ["موقوف", "st-rejected"] };
+  m.innerHTML = `<div class="card"><h3>رابط التسجيل للمراكز الجديدة</h3><div class="small muted" dir="ltr" style="word-break:break-all">${esc(signup)}</div>
+      <div class="btns" style="margin-top:8px"><button class="btn sm" data-act="copy">نسخ الرابط</button></div>
+      <p class="small muted" style="margin:8px 0 0">أي مركز يسجّل يظهر هنا «قيد المراجعة» ويصلك إشعار. لا يرى المركز أي شيء حتى تفعّله أنت.</p></div>
+    <div class="stats"><div class="stat"><div class="l">المراكز</div><div class="v">${rows.length}</div></div><div class="stat ok"><div class="l">مفعلة</div><div class="v">${rows.filter((r) => r.status === "active").length}</div></div>
+      <div class="stat warn"><div class="l">قيد المراجعة</div><div class="v">${rows.filter((r) => r.status === "pending").length}</div></div></div>
+    <div class="list">${rows.map((c) => `<div class="row" data-act="edit" data-id="${c.id}"><div class="main"><div class="t">${esc(c.name)}</div>
+      <div class="s">${esc(c.owner_name || "")} ${c.owner_phone ? `· <span dir="ltr">${esc(c.owner_phone)}</span>` : ""} · مستخدم: <span dir="ltr">${esc(c.manager || "")}</span></div>
+      <div class="s">${c.users} مستخدم · ${c.customers} عميل · ${c.jobs} أمر${c.last_job ? ` · آخر نشاط ${fmtDate(c.last_job, false)}` : ""}${c.paid_until ? ` · مدفوع حتى ${fmtDate(c.paid_until, false)}` : ""}</div></div>
+      <div class="end"><span class="badge ${ST[c.status][1]}">${ST[c.status][0]}</span>${c.paid_until && c.paid_until < ymd(new Date()) ? '<div class="small" style="color:var(--bad)">انتهى الاشتراك</div>' : ""}</div></div>`).join("")}</div>`;
+  S.acts.copy = async () => { try { await navigator.clipboard.writeText(signup); toast("تم النسخ"); } catch { prompt("انسخ الرابط", signup); } };
+  S.acts.edit = (el) => {
+    const c = rows.find((r) => r.id === el.dataset.id);
+    modal({
+      title: esc(c.name),
+      body: `${selectField("status", "الحالة", [["active", "مفعل"], ["pending", "قيد المراجعة"], ["suspended", "موقوف"]], c.status)}
+        <div class="grid2">${field("paid_until", "مدفوع حتى", c.paid_until || "", { type: "date" })}${field("plan", "الباقة", c.plan || "basic")}</div>
+        ${field("notes", "ملاحظات", c.admin_notes, { type: "textarea" })}
+        ${c.owner_phone ? `<div class="btns" style="margin-bottom:12px"><a class="btn sm" href="tel:${esc(c.owner_phone)}">اتصال</a><a class="btn sm" target="_blank" href="https://wa.me/${waPhone(c.owner_phone)}">واتساب</a></div>` : ""}`,
+      onSubmit: async (fd) => {
+        const f = fdObj(fd);
+        const { error: e2 } = await sb.rpc("platform_set_center", { p_id: c.id, p_status: f.status, p_paid_until: nul(f.paid_until), p_plan: f.plan, p_notes: nul(f.notes) });
+        if (e2) throw e2;
+        closeModal(); toast("تم الحفظ"); viewPlatform();
+      },
+    });
+  };
 }
 
 // ---------------------------------------------------------------- start

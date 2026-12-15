@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>قيّم تجربتك</title>
+<meta name="theme-color" content="#0f6fd6">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=8">
+<script>document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";</script>
+<style>.hero{text-align:center;padding:30px 12px 10px}.hero h1{margin:8px 0 2px;font-size:22px}
+.stars{display:flex;justify-content:center;gap:6px;direction:ltr;margin:18px 0}.stars button{font-size:44px;line-height:1;border:0;background:none;cursor:pointer;color:var(--line);padding:0 2px}
+.stars button.on{color:#f5b301}</style>
+</head>
+<body>
+<main id="app"><div class="loader"></div></main>
+<script src="config.js?v=8"></script>
+<script src="supabase.js?v=2.120.0"></script>
+<script>
+(async () => {
+  const sb = window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_KEY, { auth: { persistSession: false } });
+  const app = document.getElementById("app");
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const t = new URLSearchParams(location.search).get("t");
+  const msg = (h, p) => (app.innerHTML = `<div class="hero"><h1>${h}</h1><p class="muted">${p || ""}</p></div>`);
+  if (!t) return msg("الرابط غير صحيح");
+  const { data: info, error } = await sb.rpc("rating_info", { p_token: t });
+  if (error || !info) return msg("الرابط غير صحيح");
+  if (info.rated) return msg("شكراً لك 🙏", `تم استلام تقييمك لـ ${esc(info.center)} من قبل.`);
+  let val = 0;
+  app.innerHTML = `<div class="hero"><h1>${esc(info.center)}</h1><p class="muted">أهلاً ${esc(info.name)}، كيف كانت تجربتك معنا؟ (أمر رقم ${info.number})</p></div>
+    <div class="card"><div class="stars" id="st">${[1, 2, 3, 4, 5].map((i) => `<button type="button" data-v="${i}" aria-label="${i}">★</button>`).join("")}</div>
+      <div class="field"><label>تعليقك (اختياري)</label><textarea class="input" id="note" placeholder="أي ملاحظة تساعدنا نتحسن"></textarea></div>
+      <p id="err" style="color:var(--bad);margin:0 0 10px"></p>
+      <button class="btn primary block" id="send">إرسال التقييم</button></div>`;
+  document.getElementById("st").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    val = Number(b.dataset.v);
+    document.querySelectorAll("#st button").forEach((x) => x.classList.toggle("on", Number(x.dataset.v) <= val));
+  });
+  document.getElementById("send").addEventListener("click", async (e) => {
+    if (!val) return (document.getElementById("err").textContent = "اختر عدد النجوم");
+    e.target.disabled = true;
+    const { data, error: er } = await sb.rpc("submit_rating", { p_token: t, p_rating: val, p_note: document.getElementById("note").value || null });
+    if (er) { e.target.disabled = false; return (document.getElementById("err").textContent = er.message); }
+    if (val >= 4 && data?.review_link) {
+      app.innerHTML = `<div class="hero"><h1>شكراً جداً 🙏</h1><p class="muted">سعداء إن تجربتك كانت حلوة. ممكن تساعدنا بتقييم على جوجل؟ بياخد دقيقة.</p>
+        <a class="btn primary" href="${esc(data.review_link)}" target="_blank" rel="noopener">تقييمنا على جوجل</a></div>`;
+    } else msg("شكراً لك 🙏", val >= 4 ? "سعداء بزيارتك." : "وصلنا تقييمك وسنتواصل معك لنحل أي مشكلة.");
+  });
+})();
+</script>
+</body>
+</html>

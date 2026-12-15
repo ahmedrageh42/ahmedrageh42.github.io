@@ -61,12 +61,39 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
 
+  // ---------------------------------------------------------------- a new center asks to subscribe (activated later by the platform owner)
+  if (action === "register") {
+    const username = cleanUsername(body.username);
+    if (!validUsername(username)) return fail("اسم المستخدم: حروف إنجليزية وأرقام فقط (3 أحرف على الأقل)");
+    if (!validPassword(body.password)) return fail("كلمة المرور 6 أحرف على الأقل");
+    const centerName = String(body.center_name ?? "").trim().slice(0, 80);
+    const ownerName = String(body.owner_name ?? "").trim().slice(0, 80);
+    const ownerPhone = String(body.owner_phone ?? "").replace(/\D/g, "").slice(0, 15);
+    if (centerName.length < 2 || ownerName.length < 2 || ownerPhone.length < 8) return fail("اكتب اسم المركز واسمك ورقم الموبايل");
+    const since = new Date(Date.now() - 3600_000).toISOString();
+    const { count: recent } = await admin.from("centers").select("id", { count: "exact", head: true }).eq("status", "pending").gte("created_at", since);
+    if ((recent ?? 0) >= 5) return fail("طلبات كثيرة الآن، حاول بعد ساعة", 429);
+    const { data: exists } = await admin.from("profiles").select("id").eq("username", username).maybeSingle();
+    if (exists) return fail("اسم المستخدم مستخدم من قبل، اختر اسماً آخر");
+    const { data: u, error: ue } = await admin.auth.admin.createUser({ email: `${username}@${EMAIL_DOMAIN}`, password: String(body.password), email_confirm: true });
+    if (ue) return fail(ue.message);
+    const { data: c, error: ce } = await admin.from("centers").insert({
+      name: centerName, status: "pending", owner_name: ownerName, owner_phone: ownerPhone, settings: { appName: centerName, phone: ownerPhone },
+    }).select().single();
+    if (ce) { await admin.auth.admin.deleteUser(u.user.id); return fail(ce.message); }
+    const { error: pe } = await admin.from("profiles").insert({ id: u.user.id, center_id: c.id, username, full_name: ownerName, role: "manager", perms: {} });
+    if (pe) { await admin.auth.admin.deleteUser(u.user.id); await admin.from("centers").delete().eq("id", c.id); return fail(pe.message); }
+    return json({ ok: true });
+  }
+
   // ---------------------------------------------------------------- caller check
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data: who, error: we } = await admin.auth.getUser(token);
   if (we || !who?.user) return fail("غير مسجل الدخول", 401);
   const { data: me } = await admin.from("profiles").select("*").eq("id", who.user.id).single();
   if (!me || !me.active) return fail("الحساب غير مفعل", 403);
+  const { data: myCenter } = await admin.from("centers").select("status").eq("id", me.center_id).single();
+  if (myCenter?.status !== "active") return fail("المركز غير مفعل بعد", 403);
   const canManage = me.role === "manager" || me.perms?.users === true;
   if (!canManage) return fail("ليس لديك صلاحية إدارة المستخدمين", 403);
 
