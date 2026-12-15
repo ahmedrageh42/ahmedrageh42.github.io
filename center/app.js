@@ -6,8 +6,82 @@
 const { createClient } = window.supabase;
 
 const CFG = window.APP_CONFIG || {};
+// ---------------------------------------------------------------- offline layer
+// Reads of the data API are cached; writes made without internet are queued on the device
+// (with client-made ids so related rows still match) and sent in order when the connection returns.
+const OQ_KEY = "sc_offline_queue", OQ_FAILED = "sc_offline_failed";
+const oqGet = () => { try { return JSON.parse(localStorage.getItem(OQ_KEY) || "[]"); } catch { return []; } };
+const oqSet = (a) => { localStorage.setItem(OQ_KEY, JSON.stringify(a)); try { updateOfflineBar(); } catch { /* not ready */ } };
+const hdrObj = (h) => { const o = {}; if (!h) return o; if (h instanceof Headers) h.forEach((v, k) => (o[k.toLowerCase()] = v)); else Object.entries(h).forEach(([k, v]) => (o[k.toLowerCase()] = v)); return o; };
+async function offlineFetch(input, init = {}) {
+  const url = typeof input === "string" ? input : input.url;
+  const method = (init.method || (typeof input === "object" && input.method) || "GET").toUpperCase();
+  const isRest = url.startsWith(`${CFG.SUPABASE_URL}/rest/v1/`) && !url.includes("/rest/v1/rpc/");
+  if (!isRest) return fetch(input, init);
+  if (method === "GET") {
+    try {
+      const r = await fetch(input, init);
+      if (r.ok && "caches" in window) caches.open("sc-data").then((c) => c.put(url, r.clone())).catch(() => {});
+      return r;
+    } catch (e) {
+      const hit = "caches" in window ? await caches.open("sc-data").then((c) => c.match(url)).catch(() => null) : null;
+      if (hit) return hit;
+      throw e;
+    }
+  }
+  if (method === "HEAD" || navigator.onLine) {
+    try { return await fetch(input, init); } catch (e) { if (method === "HEAD") throw e; }
+  }
+  return queueWrite(url, method, init);
+}
+function queueWrite(url, method, init) {
+  const h = hdrObj(init.headers);
+  let body = init.body ? JSON.parse(init.body) : null;
+  if (method === "POST" && body && !(h.prefer || "").includes("resolution=")) {
+    const addId = (o) => (o && typeof o === "object" && !o.id ? { ...o, id: crypto.randomUUID() } : o);
+    body = Array.isArray(body) ? body.map(addId) : addId(body);
+  }
+  oqSet([...oqGet(), { url, method, headers: { prefer: h.prefer || "", accept: h.accept || "application/json", "content-type": "application/json" }, body: body ? JSON.stringify(body) : null, at: Date.now() }]);
+  setTimeout(() => toast("لا يوجد إنترنت — تم الحفظ على الجهاز وسيُرفع تلقائياً"), 50);
+  let rows = [];
+  if (method === "POST") rows = Array.isArray(body) ? body : [body];
+  if (method === "PATCH") { const m = url.match(/[?&]id=eq\.([0-9a-f-]{36})/); rows = [{ ...(body || {}), ...(m ? { id: m[1] } : {}) }]; }
+  const wantRows = (h.prefer || "").includes("return=representation");
+  if (!wantRows) return new Response(null, { status: 204 });
+  const single = (h.accept || "").includes("vnd.pgrst.object");
+  return new Response(JSON.stringify(single ? rows[0] || {} : rows), { status: method === "POST" ? 201 : 200, headers: { "Content-Type": "application/json" } });
+}
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !navigator.onLine || !oqGet().length) return;
+  flushing = true;
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return;
+    while (oqGet().length) {
+      const [it, ...rest] = oqGet();
+      let r;
+      try {
+        r = await fetch(it.url, { method: it.method, headers: { ...it.headers, apikey: CFG.SUPABASE_KEY, Authorization: `Bearer ${session.access_token}` }, body: it.body });
+      } catch { break; }  // still offline
+      if (r.ok || r.status === 409) { oqSet(rest); continue; }
+      const err = await r.text().catch(() => "");
+      const failed = JSON.parse(localStorage.getItem(OQ_FAILED) || "[]");
+      failed.push({ ...it, status: r.status, err: err.slice(0, 300) });
+      localStorage.setItem(OQ_FAILED, JSON.stringify(failed.slice(-50)));
+      oqSet(rest);
+      toast("عملية محفوظة لم تُقبل من النظام: " + (JSON.parse(err || "{}").message || r.status), true);
+    }
+    if (!oqGet().length) toast("تم رفع كل العمليات المحفوظة ✓");
+  } finally { flushing = false; updateOfflineBar(); }
+}
+window.addEventListener("online", () => { updateOfflineBar(); flushQueue(); });
+window.addEventListener("offline", updateOfflineBar);
+setInterval(flushQueue, 30000);
+
 const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: "sc_auth" },
+  global: { fetch: offlineFetch },
 });
 const EMAIL_DOMAIN = "users.service-center.app";
 const PAGE = 40;
@@ -171,7 +245,7 @@ const addrLine = (c) => [
   c.floor && `${lbl("floor")} ${esc(c.floor)}`, c.apartment && `${lbl("apartment")} ${esc(c.apartment)}`,
   c.address_text && esc(c.address_text),
 ].filter(Boolean).join(" · ");
-const carLine = (c) => [c.plate && `<b>${esc(c.plate)}</b>`, esc([c.make, c.model].filter(Boolean).join(" ")), c.year && esc(c.year), c.color && esc(c.color)].filter(Boolean).join(" · ");
+const carLine = (c) => [c.plate && `<b>${esc(c.plate)}</b>`, esc([c.make, c.model].filter(Boolean).join(" ")), c.year && esc(c.year), c.color && esc(c.color), (c.size || c.car_size) && (c.size || c.car_size) !== "sedan" && { suv: "SUV", van: "فان" }[c.size || c.car_size]].filter(Boolean).join(" · ");
 const waPhone = (p) => {
   let d = String(p || "").replace(/\D/g, "");
   if (d.startsWith("00")) d = d.slice(2);
@@ -308,6 +382,7 @@ async function boot() {
   }
   renderShell();
   route();
+  updateOfflineBar(); flushQueue();
 }
 
 async function loadContext(uid) {
@@ -379,7 +454,7 @@ async function showLogin(msg = "") {
       await loadContext(data.user.id);
       localStorage.setItem("sc_appname", S.settings.appName);
       if (!location.hash || location.hash === "#/") location.hash = "#/home";
-      renderShell(); route();
+      renderShell(); route(); flushQueue();
     } catch (er) { fail(er); } finally { btn.disabled = false; }
   });
   try {
@@ -473,7 +548,7 @@ const ROUTES = [
   [/^users$/, viewUsers], [/^trash$/, viewTrash], [/^audit$/, viewAudit],
   [/^subs$/, viewSubs], [/^sub\/([\w-]+)$/, viewSub], [/^bookings$/, viewBookings], [/^queue$/, viewQueue],
   [/^offers$/, viewOffers], [/^expenses$/, viewExpenses], [/^notifs$/, viewNotifs], [/^reminders$/, viewReminders], [/^backups$/, viewBackups],
-  [/^owner$/, viewOwner], [/^suppliers$/, viewSuppliers], [/^trips$/, viewTrips], [/^platform$/, viewPlatform], [/^shift$/, viewShift], [/^stock$/, viewStock], [/^carpets$/, viewCarpets],
+  [/^owner$/, viewOwner], [/^ask$/, viewAsk], [/^suppliers$/, viewSuppliers], [/^trips$/, viewTrips], [/^platform$/, viewPlatform], [/^shift$/, viewShift], [/^stock$/, viewStock], [/^carpets$/, viewCarpets],
 ];
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, "");
@@ -565,6 +640,7 @@ async function viewHome() {
     can("payments") && ["#/shift", "الوردية", ""],
     can("expenses") && ["#/expenses?tab=daily", "اليوميات", ""],
     can("expenses") && ["#/expenses", "المصروفات", ""],
+    S.me.role === "manager" && ["#/ask", "اسأل التطبيق 🤖", ""],
   ].filter(Boolean);
   m.innerHTML = `
     <div class="search">${icon("search")}<input class="input" id="homeSearch" placeholder="ابحث بالاسم أو رقم التليفون أو رقم اللوحة" autocomplete="off"></div>
@@ -710,7 +786,9 @@ function customerModal(c, onSaved) {
         ${field("loyalty_card", "رقم كارت الولاء (اختياري)", c.loyalty_card)}</div>
       ${field("notes", "ملاحظات", c.notes, { type: "textarea" })}
       ${isNew ? `<div class="divider"></div><h3 style="margin:0 0 10px;font-size:15px">سيارة العميل (اختياري)</h3>
-        <div class="grid2">${field("car_plate", "رقم اللوحة", "")}${field("car_make", "الماركة", "")}${field("car_model", "الموديل", "")}${field("car_color", "اللون", "")}</div>` : ""}`,
+        <div class="grid2">${field("car_plate", "رقم اللوحة", "")}${field("car_make", "الماركة", "")}${field("car_model", "الموديل", "")}${field("car_color", "اللون", "")}</div>
+        <div class="seg" id="szSeg" style="margin-bottom:12px">${Object.entries(SIZES).map(([k, l]) => `<button type="button" data-act="sz" data-v="${k}" class="${k === "sedan" ? "on" : ""}">${l}</button>`).join("")}</div><input type="hidden" name="car_size" value="sedan">` : ""}`,
+    acts: { sz: (el) => { $$("#szSeg button").forEach((b) => b.classList.toggle("on", b === el)); $("#modal [name=car_size]").value = el.dataset.v; } },
     onSubmit: async (fd) => {
       const f = fdObj(fd);
       if (!f.name) throw new Error("اكتب اسم العميل");
@@ -727,7 +805,7 @@ function customerModal(c, onSaved) {
       if (isNew) {
         saved = await q(sb.from("customers").insert(rec).select().single());
         if (f.car_plate || f.car_make || f.car_model) {
-          const car = await q(sb.from("cars").insert({ customer_id: saved.id, plate: nul(f.car_plate), make: nul(f.car_make), model: nul(f.car_model), color: nul(f.car_color) }).select().single());
+          const car = await q(sb.from("cars").insert({ customer_id: saved.id, plate: nul(f.car_plate), make: nul(f.car_make), model: nul(f.car_model), color: nul(f.car_color), size: f.car_size || "sedan" }).select().single());
           saved.cars = [car];
         } else saved.cars = [];
       } else saved = await q(sb.from("customers").update(rec).eq("id", c.id).select().single());
@@ -743,7 +821,8 @@ function carModal(car, customerId, onSaved) {
   car = car || {};
   modal({
     title: isNew ? "سيارة جديدة" : "تعديل السيارة",
-    body: `<div class="grid2">${field("plate", "رقم اللوحة", car.plate, { ph: "مثال: ص ب ر 1234" })}${field("make", "الماركة", car.make)}
+    body: `${selectField("size", "حجم السيارة (يحدد سعر الغسيل)", Object.entries(SIZES), car.size || "sedan")}
+      <div class="grid2">${field("plate", "رقم اللوحة", car.plate, { ph: "مثال: ص ب ر 1234" })}${field("make", "الماركة", car.make)}
       ${field("model", "الموديل", car.model)}${field("year", "سنة الصنع", car.year, { type: "number" })}
       ${field("color", "اللون", car.color)}${field("odometer", "العداد (كم)", car.odometer, { type: "number" })}</div>
       ${field("vin", "رقم الشاسيه", car.vin, { attrs: 'dir="ltr"' })}
@@ -752,7 +831,7 @@ function carModal(car, customerId, onSaved) {
       ${field("notes", "ملاحظات", car.notes, { type: "textarea" })}`,
     onSubmit: async (fd) => {
       const f = fdObj(fd);
-      const rec = { plate: nul(f.plate), make: nul(f.make), model: nul(f.model), year: numOrNull(f.year), color: nul(f.color), odometer: numOrNull(f.odometer), vin: nul(f.vin), notes: nul(f.notes),
+      const rec = { size: f.size || "sedan", plate: nul(f.plate), make: nul(f.make), model: nul(f.model), year: numOrNull(f.year), color: nul(f.color), odometer: numOrNull(f.odometer), vin: nul(f.vin), notes: nul(f.notes),
         next_service_date: nul(f.next_service_date), next_service_km: numOrNull(f.next_service_km), service_interval_km: numOrNull(f.service_interval_km) };
       if (rec.next_service_date !== (car.next_service_date || null)) rec.last_reminded_at = null;
       if (!rec.plate && !rec.make && !rec.model) throw new Error("اكتب رقم اللوحة أو الماركة");
@@ -877,6 +956,7 @@ async function viewNewJob(_, params) {
   const m = page("أمر شغل جديد", { back: true });
   const st = { section: S.lastSection, customer: null, carId: params.car || null, picks: new Set(), carpets: [] };
   const carpetSvcs = () => S.services.filter((s) => s.active && s.section === "carpet");
+  const curSize = () => (st.customer?.cars || []).find((c) => c.id === st.carId)?.size || "sedan";
   const defPrice = () => S.settings.carpetPrice || carpetSvcs()[0]?.price || "";
   const newCarpet = () => ({ length: "", width: "", price: defPrice(), service_id: carpetSvcs()[0]?.id || "", file: null });
   // keep typed values when the form is redrawn (add/remove a carpet)
@@ -937,10 +1017,13 @@ async function viewNewJob(_, params) {
         ${field("technician_name", "أو اكتب اسم الفني", "", { ph: "لو الفني غير موجود في القائمة" })}
         ${field("complaint", st.section === "maint" ? "شكوى العميل / المطلوب" : "المطلوب", "", { type: "textarea" })}
         ${st.section === "carpet" ? field("pickup_address", "عنوان الاستلام / التوصيل (اختياري)", [st.customer.address_text, addrLine(st.customer).replace(/<[^>]+>/g, "")].filter(Boolean)[0] || "") : ""}
-        ${svcs.length && st.section !== "carpet" ? `<h3 style="margin-top:6px">اختيار سريع للخدمات</h3><div class="chips" style="flex-wrap:wrap">${svcs.map((s) => `<button type="button" class="chip ${st.picks.has(s.id) ? "on" : ""}" data-act="pick" data-id="${s.id}">${esc(s.name)}${s.price != null && can("prices_view") ? ` · ${num(s.price)}` : ""}</button>`).join("")}</div>` : ""}
+        ${svcs.length && st.section !== "carpet" ? `<h3 style="margin-top:6px">اختيار سريع للخدمات</h3><div class="chips" style="flex-wrap:wrap">${svcs.map((s) => `<button type="button" class="chip ${st.picks.has(s.id) ? "on" : ""}" data-act="pick" data-id="${s.id}">${esc(s.name)}${s.price != null && can("prices_view") ? ` · ${num(svcPrice(s, curSize()))}` : ""}</button>`).join("")}</div>` : ""}
         <button class="btn primary block" type="submit" style="margin-top:8px">إنشاء أمر الشغل</button>
       </form>` : ""}`;
-    $$("input[name=car]", m).forEach((r) => r.addEventListener("change", () => (st.carId = r.value)));
+    $$("input[name=car]", m).forEach((r) => r.addEventListener("change", () => {
+      st.carId = r.value;
+      if (can("prices_view")) $$("#jobForm [data-act=pick]").forEach((b) => { const sv = S.services.find((x) => x.id === b.dataset.id); if (sv?.price != null) b.textContent = `${sv.name} · ${num(svcPrice(sv, curSize()))}`; });
+    }));
     $$("[data-cp]", m).forEach((el) => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => {
       const c = st.carpets[Number(el.dataset.i)];
       c[el.dataset.cp] = el.value;
@@ -982,7 +1065,7 @@ async function viewNewJob(_, params) {
           section: st.section, customer_id: st.customer.id, car_id: isCarpet ? null : st.carId, odometer: isCarpet ? null : numOrNull(f.odometer),
           technician_id: nul(f.technician_id), technician_name: nul(f.technician_name), complaint: nul(f.complaint), pickup_address: nul(f.pickup_address),
         }).select().single());
-        const items = S.services.filter((s) => st.picks.has(s.id)).map((s) => ({ job_id: job.id, kind: "service", service_id: s.id, description: s.name, qty: 1, unit_price: s.price || 0, ...(st.section === "carpet" ? { item_status: "received" } : {}) }));
+        const items = S.services.filter((s) => st.picks.has(s.id)).map((s) => ({ job_id: job.id, kind: "service", service_id: s.id, description: s.name, qty: 1, unit_price: svcPrice(s, curSize()), ...(st.section === "carpet" ? { item_status: "received" } : {}) }));
         if (isCarpet) {
           let n = 0;
           for (const c of st.carpets) {
@@ -1071,6 +1154,10 @@ async function viewJob(id) {
   ]);
   const isCarpet = j.section === "carpet";
   const ins = j.inspection;
+  const audios = await q(sb.from("job_audio").select("*").eq("job_id", id).is("deleted_at", null).order("created_at")).catch(() => []);
+  const media = {};
+  const mpaths = [...audios.map((a) => a.path), j.sign_in_path, j.sign_out_path].filter(Boolean);
+  if (mpaths.length) { const { data } = await sb.storage.from("photos").createSignedUrls(mpaths, 3600); (data || []).forEach((d) => d.signedUrl && (media[d.path] = d.signedUrl)); }
   const insZones = ins ? Object.entries(ins.zones || {}) : [];
   const appliedOffer = j.offer_id ? (offers.find((o) => o.id === j.offer_id) || { name: "عرض" }) : null;
 
@@ -1111,8 +1198,9 @@ async function viewJob(id) {
       ${appliedOffer ? `<div style="margin-top:8px"><span class="badge st-new">العرض: ${esc(appliedOffer.name)}</span> ${canInfo ? `<button class="btn ghost sm" data-act="offerOff">إلغاء العرض</button>` : ""}</div>`
         : offers.length && canInfo && !j.loyalty_free ? `<div style="margin-top:8px"><button class="btn sm" data-act="offer">تطبيق عرض (${offers.length})</button></div>` : ""}
       ${wbal > 0 ? `<div class="small" style="margin-top:8px">رصيد العميل المدفوع مقدماً: <b style="color:var(--ok)">${money(wbal)}</b></div>` : ""}
-      ${j.section !== "maint" || ins ? `<div class="divider"></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      ${j.section !== "carpet" || ins ? `<div class="divider"></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <div><b>فحص قبل الشغل:</b> ${ins ? (insZones.length ? insZones.map(([k, v]) => `${ZONES.find((z) => z[0] === k)?.[1]}: ${esc(v)}`).join("، ") : "لا توجد ملاحظات") + (ins.agreed ? " · ✓ وافق العميل" : "") : '<span class="muted">لم يتم</span>'}
+        ${ins?.belongings?.length || ins?.belongings_note ? `<div class="small"><b>أغراض العميل:</b> ${esc([...(ins.belongings || []), ins.belongings_note].filter(Boolean).join("، "))}</div>` : ""}
         ${ins?.notes ? `<div class="small muted">${esc(ins.notes)}</div>` : ""}</div>
         ${canInfo ? `<button class="btn sm" data-act="inspect">${ins ? "تعديل" : "فحص"}</button>` : ""}</div>` : ""}
     </div>` : ""}
@@ -1144,7 +1232,7 @@ async function viewJob(id) {
     </div>` : ""}
 
     <div class="card">
-      <div class="card-title"><h3>الصور (${photos.length})</h3></div>
+      <div class="card-title"><h3>الصور (${photos.length})</h3>${photos.some((p) => p.stage === "before") && photos.some((p) => p.stage === "after") ? `<button class="btn sm primary" data-act="collage">تصميم قبل/بعد</button>` : ""}</div>
       <div class="photos">
         ${photos.map(phTile).join("")}
         ${!j.deleted_at ? `<label class="ph add">${icon("camera", 'width="26" height="26"')}صور قبل<input type="file" accept="image/*" multiple hidden data-stage="before"></label>
@@ -1153,6 +1241,20 @@ async function viewJob(id) {
       </div>
       <div id="upState" class="small muted" style="margin-top:8px"></div>
     </div>
+
+    <div class="card">
+      <div class="card-title"><h3>ملاحظات صوتية (${audios.length})</h3>${!j.deleted_at ? `<button class="btn sm" data-act="rec">🎙️ تسجيل</button>` : ""}</div>
+      ${audios.map((a) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><audio controls preload="none" src="${esc(media[a.path] || "")}" style="flex:1;height:38px"></audio>
+        <span class="small muted" style="white-space:nowrap">${person(a.created_by)} · ${fmtDate(a.created_at)}</span>
+        ${can("photos_delete") || a.created_by === S.me.id ? `<button class="icon-btn" data-act="delAudio" data-id="${a.id}">${icon("trash")}</button>` : ""}</div>`).join("") || '<div class="muted small">سجّل وصف العطل أو أي ملاحظة بصوتك بدل الكتابة.</div>'}
+    </div>
+
+    ${j.sign_in_path || j.sign_out_path || !j.deleted_at ? `<div class="card"><div class="card-title"><h3>توقيعات العميل</h3>
+      ${!j.deleted_at ? `<div class="btns">${!j.sign_in_path ? `<button class="btn sm" data-act="signIn">توقيع الاستلام</button>` : ""}${!j.sign_out_path && ["approved", "delivered"].includes(j.status) ? `<button class="btn sm" data-act="signOut">توقيع التسليم</button>` : ""}</div>` : ""}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div><div class="small muted">عند الاستلام</div>${j.sign_in_path ? `<img src="${esc(media[j.sign_in_path] || "")}" style="width:100%;background:#fff;border-radius:8px;border:1px solid var(--line)">` : '<div class="small muted">—</div>'}</div>
+        <div><div class="small muted">عند التسليم</div>${j.sign_out_path ? `<img src="${esc(media[j.sign_out_path] || "")}" style="width:100%;background:#fff;border-radius:8px;border:1px solid var(--line)">` : '<div class="small muted">—</div>'}</div>
+      </div></div>` : ""}
 
     <div class="btns" style="justify-content:center">
       ${wa ? `<button class="btn" data-act="wa">${icon("chat", 'width="17" height="17"')} إرسال للعميل</button>` : ""}
@@ -1191,6 +1293,11 @@ async function viewJob(id) {
     reload();
   };
   S.acts.deliverPieces = () => deliverPiecesModal(j, items, reload);
+  S.acts.collage = () => beforeAfterModal(j, photos).catch(fail);
+  S.acts.rec = () => recordVoice(j, reload);
+  S.acts.delAudio = async (el) => { if (await confirmBox("حذف الرسالة الصوتية؟", { ok: "حذف" })) { await q(sb.from("job_audio").update({ deleted_at: new Date().toISOString(), deleted_by: S.me.id }).eq("id", el.dataset.id)); reload(); } };
+  S.acts.signIn = async () => { const b = await signaturePad("توقيع العميل على الاستلام"); if (b) { await uploadSignature(j, b, "in"); reload(); } };
+  S.acts.signOut = async () => { const b = await signaturePad("توقيع العميل على التسليم"); if (b) { await uploadSignature(j, b, "out"); reload(); } };
 
   // ------ actions
   S.acts.status = async (el) => {
@@ -1214,6 +1321,7 @@ async function viewJob(id) {
     const patch = { status: to };
     if (to === "approved" || to === "in_progress") patch.review_note = null;
     await q(sb.from("job_orders").update(patch).eq("id", id));
+    if (to === "delivered" && !j.sign_out_path) { const b = await signaturePad("توقيع العميل على الاستلام (التسليم)"); if (b) await uploadSignature(j, b, "out").catch(fail); }
     toast(STATUS[to]); refreshPendingDot(); reload();
   };
 
@@ -1260,7 +1368,7 @@ async function viewJob(id) {
       title: isNew ? "إضافة بند" : "تعديل بند",
       body: `<div class="seg" style="margin-bottom:12px">${Object.entries(KINDS).map(([k, l]) => `<button type="button" data-act="kind" data-v="${k}" class="${it.kind === k ? "on" : ""}">${l}</button>`).join("")}</div>
         <input type="hidden" name="kind" value="${it.kind}">
-        ${svcs.length ? selectField("service_id", "من قائمة الخدمات", [["", "— كتابة يدوية —"], ...svcs.map((x) => [x.id, x.name + (x.price != null && showMoney ? ` (${num(x.price)}${isCarpet ? "/م²" : ""})` : "")])], it.service_id || "", 'id="svcSel"') : ""}
+        ${svcs.length ? selectField("service_id", "من قائمة الخدمات", [["", "— كتابة يدوية —"], ...svcs.map((x) => [x.id, x.name + (x.price != null && showMoney ? ` (${num(svcPrice(x, j.car_size))}${isCarpet ? "/م²" : ""})` : "")])], it.service_id || "", 'id="svcSel"') : ""}
         ${parts.length ? selectField("stock_item_id", "قطعة من المخزن (تُخصم تلقائياً)", [["", "—"], ...parts.map((x) => [x.id, `${x.name} — متاح ${num(x.on_hand)}`])], it.stock_item_id || "", 'id="partSel"') : ""}
         ${field("description", "البيان", it.description, { req: true, attrs: 'id="descIn"' })}
         ${isCarpet ? `<div class="grid2">${field("width", "العرض (م)", it.width ?? "", { type: "number", attrs: 'id="wIn"' })}${field("length", "الطول (م)", it.length ?? "", { type: "number", attrs: 'id="lIn"' })}</div>` : ""}
@@ -1298,7 +1406,7 @@ async function viewJob(id) {
       const sv = S.services.find((x) => x.id === sel.value);
       if (!sv) return;
       $("#descIn").value = sv.name;
-      if ($("#priceIn") && sv.price != null) $("#priceIn").value = sv.price;
+      if ($("#priceIn") && sv.price != null) $("#priceIn").value = svcPrice(sv, j.car_size);
     });
     const ps = $("#partSel");
     if (ps) ps.addEventListener("change", () => {
@@ -1378,7 +1486,7 @@ async function viewJob(id) {
     lines.push("", S.settings.appName + (S.settings.phone ? ` — ${S.settings.phone}` : ""));
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(lines.join("\n"))}`, "_blank");
   };
-  S.acts.print = () => printJob(j, items, pays);
+  S.acts.print = () => printJob(j, items, pays, media);
   S.acts.history = () => showRowHistory(id);
   S.acts.del = async () => {
     if (!(await confirmBox(`حذف أمر الشغل #${j.number}؟ سيذهب للسلة.`, { ok: "حذف" }))) return;
@@ -1425,7 +1533,7 @@ function lightbox(photos, urls, idx, onChange) {
   document.body.appendChild(lb);
 }
 
-function printJob(j, items, pays) {
+function printJob(j, items, pays, media = {}) {
   const showMoney = can("prices_view");
   $("#print").innerHTML = `
     <h2 style="margin:0">${esc(S.settings.appName)}</h2>
@@ -1439,8 +1547,12 @@ function printJob(j, items, pays) {
       ${items.map((it) => `<tr><td>${esc(it.description)}</td><td>${num(it.qty)}</td>${showMoney ? `<td>${num(it.unit_price)}</td><td>${num(it.qty * it.unit_price)}</td>` : ""}</tr>`).join("")}
     </table>
     ${showMoney ? `<p>المجموع: ${money(j.subtotal)} · الخصم: ${money(j.discount)}<br><b>الإجمالي: ${money(j.total)}</b> · المدفوع: ${money(j.paid)} · المتبقي: ${money(j.balance)}</p>` : ""}
+    ${j.inspection?.belongings?.length || j.inspection?.belongings_note ? `<p>أغراض العميل في السيارة: ${esc([...(j.inspection.belongings || []), j.inspection.belongings_note].filter(Boolean).join("، "))}</p>` : ""}
+    ${j.sign_in_path || j.sign_out_path ? `<table style="margin-top:10px"><tr><td>توقيع الاستلام<br>${j.sign_in_path ? `<img src="${esc(media[j.sign_in_path] || "")}" style="height:70px">` : ""}</td>
+      <td>توقيع التسليم<br>${j.sign_out_path ? `<img src="${esc(media[j.sign_out_path] || "")}" style="height:70px">` : ""}</td></tr></table>` : ""}
     <p style="margin-top:24px">${esc(S.settings.receiptNote || "")}</p>`;
-  window.print();
+  const imgs = $$("#print img");
+  Promise.all(imgs.map((im) => (im.complete ? 1 : new Promise((r) => { im.onload = im.onerror = r; })))).then(() => window.print());
 }
 
 async function showRowHistory(rowId) {
@@ -1616,7 +1728,8 @@ async function viewMore() {
   const links = [
     ["#/subs", "الاشتراكات وجدول اليوم", "غسيل العمارات والكمبوندات، الباقات، ملصقات QR"],
     (can("bookings") || can("jobs_create")) && ["#/bookings", "الحجوزات", "حجوزات العملاء من الرابط أو التليفون"],
-    can("reports") && can("prices_view") && ["#/owner", "لوحة المالك", "مقارنة الشهر بالسابق، الأهداف، أفضل الخدمات والعمال"],
+    can("reports") && can("prices_view") && ["#/owner", "لوحة المالك", "مقارنة الشهر بالسابق، الأهداف، أوقات الذروة، أفضل الخدمات والعمال"],
+    (S.me.role === "manager" || (can("reports") && can("prices_view"))) && ["#/ask", "اسأل التطبيق", "اكتب سؤالك عن المركز بالعربي والذكاء الاصطناعي يرد من بياناتك"],
     ["#/queue", "شاشة الطابور", "ترتيب السيارات ووقت الانتظار"],
     can("customers_view") && ["#/reminders", "تذكير الصيانة الدورية", "السيارات المستحقة ورسائل واتساب جاهزة"],
     ["#/trips", "الاستلام والتوصيل", "مشاوير السائق اليومية بالعناوين والخريطة"],
@@ -1660,7 +1773,11 @@ async function viewMore() {
       closeModal(); toast("تم تغيير كلمة المرور");
     },
   });
-  S.acts.logout = async () => { await sb.auth.signOut(); S.me = null; showLogin(); };
+  S.acts.logout = async () => {
+    if (oqGet().length && !(await confirmBox(`فيه ${oqGet().length} عملية محفوظة على الجهاز لم تُرفع بعد. الخروج سيحذفها. متابعة؟`, { ok: "خروج" }))) return;
+    oqSet([]); if ("caches" in window) caches.delete("sc-data").catch(() => {});
+    await sb.auth.signOut(); S.me = null; showLogin();
+  };
 }
 
 async function viewSettings() {
@@ -1693,6 +1810,14 @@ async function viewSettings() {
       <div class="card"><h3>شاشة الطابور</h3>
         <div class="grid2">${field("q_bays", "عدد أماكن الغسيل", st.queue.bays, { type: "number" })}${field("q_minutes", "متوسط وقت الغسلة (دقيقة)", st.queue.minutes, { type: "number" })}</div>
         ${checks("q_sec", st.queue.sections)}</div>
+      <div class="card"><h3>شعار المركز</h3><p class="small muted" style="margin-top:0">يظهر في تصميم «قبل/بعد».</p>
+        <div style="display:flex;gap:10px;align-items:center"><div id="logoPrev" style="width:64px;height:64px;border-radius:12px;background:var(--bg);display:flex;align-items:center;justify-content:center;overflow:hidden"></div>
+        <label class="btn sm">رفع شعار<input type="file" accept="image/png,image/jpeg,image/webp" hidden id="logoIn"></label>${st.logoPath ? `<button type="button" class="btn sm danger" data-act="logoDel">إزالة</button>` : ""}</div></div>
+      ${S.me.role === "manager" ? `<div class="card"><h3>الذكاء الاصطناعي (اسأل التطبيق)</h3>
+        <p class="small muted" style="margin-top:0">ضع مفتاح Claude API الخاص بك. المفتاح يُحفظ على السيرفر فقط ولا يظهر مرة أخرى لأي مستخدم. التكلفة على حسابك في Anthropic حسب الاستخدام.</p>
+        <div id="aiState" class="small" style="margin-bottom:8px"></div>
+        <div style="display:flex;gap:8px"><input class="input" id="aiKey" type="password" dir="ltr" placeholder="sk-ant-..." autocomplete="off"><button type="button" class="btn" data-act="aiSave">حفظ</button></div>
+        <button type="button" class="btn ghost sm" data-act="aiDel" style="margin-top:6px">حذف المفتاح</button></div>` : ""}
       <div class="card"><h3>الصيانة الدورية</h3>
         <div class="grid2">${field("mt_km", "كل كم كيلو (افتراضي)", st.maint.intervalKm, { type: "number" })}${field("mt_months", "أو كل كم شهر", st.maint.intervalMonths, { type: "number" })}</div></div>
       <div class="card"><h3>الأهداف الشهرية</h3><p class="small muted" style="margin-top:0">اتركها صفراً لو لا تريد هدفاً.</p>
@@ -1724,6 +1849,7 @@ async function viewSettings() {
         toast("تم الحفظ");
       } catch (er) { fail(er); }
     });
+    afterRender();
   };
   const collect = () => {
     const fd = new FormData($("#sf"));
@@ -1744,6 +1870,24 @@ async function viewSettings() {
     st.labels = Object.fromEntries(["phase", "building", "floor", "apartment"].map((k) => [k, f[`lbl_${k}`] || DEFAULT_SETTINGS.labels[k]]));
     st.payMethods = st.payMethods.map((p, i) => ({ ...p, label: f[`pm_${i}`] || p.label }));
   };
+  const afterRender = async () => {
+    if (st.logoPath) { const { data } = await sb.storage.from("photos").createSignedUrl(st.logoPath, 600); if (data && $("#logoPrev")) $("#logoPrev").innerHTML = `<img src="${esc(data.signedUrl)}" style="max-width:100%;max-height:100%">`; }
+    $("#logoIn")?.addEventListener("change", async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const ext = f.type === "image/png" ? "png" : f.type === "image/webp" ? "webp" : "jpg";
+        const path = `${S.center.id}/branding/logo_${Date.now()}.${ext}`;
+        const { error } = await sb.storage.from("photos").upload(path, f, { contentType: f.type });
+        if (error) throw error;
+        collect(); st.logoPath = path; await saveSt(); render();
+      } catch (er) { fail(er); }
+    });
+    if ($("#aiState")) $("#aiState").innerHTML = (await sb.rpc("has_ai_key").then((r) => r.data).catch(() => false)) ? '<span class="badge st-approved">المفتاح محفوظ ✓</span>' : '<span class="badge st-cancelled">لا يوجد مفتاح</span>';
+  };
+  const saveSt = async () => { const c = await q(sb.from("centers").update({ settings: { ...st }, name: st.appName }).eq("id", S.center.id).select().single()); S.center = c; applySettings(); };
+  S.acts.logoDel = async () => { collect(); st.logoPath = null; await saveSt(); render(); };
+  S.acts.aiSave = async () => { const k = $("#aiKey").value.trim(); if (!k.startsWith("sk-")) return toast("المفتاح يبدأ بـ sk-", true); const { error } = await sb.rpc("set_ai_key", { p_key: k }); if (error) throw error; $("#aiKey").value = ""; toast("تم حفظ المفتاح"); afterRender(); };
+  S.acts.aiDel = async () => { if (!(await confirmBox("حذف مفتاح الذكاء الاصطناعي؟", { ok: "حذف" }))) return; await sb.rpc("set_ai_key", { p_key: "" }); afterRender(); };
   S.acts.addPm = () => { collect(); st.payMethods.push({ id: "pm_" + Date.now().toString(36), label: "طريقة جديدة" }); render(); };
   S.acts.delPm = (el) => { collect(); if (st.payMethods.length > 1) st.payMethods.splice(Number(el.dataset.i), 1); render(); };
   render();
@@ -1758,7 +1902,7 @@ async function viewServices() {
     m.innerHTML = `<div class="seg" style="margin-bottom:12px">${secList().map((s) => `<button data-act="sec" data-v="${s}" class="${S.svcSec === s ? "on" : ""}">${sec(s)}</button>`).join("")}</div>
       <p class="small muted">اترك السعر فارغاً لو السعر يختلف كل مرة ويُكتب يدوياً.</p>
       <div class="list">${list.length ? list.map((s) => `<div class="row" data-act="edit" data-id="${s.id}"><div class="main"><div class="t">${esc(s.name)}</div>
-        <div class="s">${s.price != null ? money(s.price) : "سعر يدوي"}${s.active ? "" : " · موقوفة"}</div></div></div>`).join("") : '<div class="empty">أضف خدمات القسم</div>'}</div>`;
+        <div class="s">${s.price != null ? money(s.price) : "سعر يدوي"}${s.price_suv != null ? ` · SUV ${num(s.price_suv)}` : ""}${s.price_van != null ? ` · فان ${num(s.price_van)}` : ""}${s.active ? "" : " · موقوفة"}</div></div></div>`).join("") : '<div class="empty">أضف خدمات القسم</div>'}</div>`;
   };
   const reloadList = async () => { S.services = await q(sb.from("services").select("*").is("deleted_at", null).order("sort").order("name")); render(); };
   const svcModal = (s) => {
@@ -1768,7 +1912,8 @@ async function viewServices() {
       title: isNew ? "خدمة جديدة" : "تعديل خدمة",
       body: `${field("name", "اسم الخدمة", s.name, { req: true })}
         ${selectField("section", "القسم", secList().map((x) => [x, S.settings.sections[x]]), s.section)}
-        <div class="grid2">${field("price", "السعر (اختياري)", s.price ?? "", { type: "number" })}${field("sort", "الترتيب", s.sort, { type: "number" })}</div>
+        <div class="grid2">${field("price", s.section === "carpet" ? "سعر المتر (اختياري)" : "السعر — ملاكي (اختياري)", s.price ?? "", { type: "number" })}${field("sort", "الترتيب", s.sort, { type: "number" })}
+          ${s.section !== "carpet" ? field("price_suv", "السعر — SUV / جيب", s.price_suv ?? "", { type: "number", ph: "فارغ = نفس سعر الملاكي" }) + field("price_van", "السعر — فان / ميكروباص", s.price_van ?? "", { type: "number", ph: "فارغ = نفس سعر الملاكي" }) : ""}</div>
         <label class="check"><input type="checkbox" name="active" ${s.active ? "checked" : ""}> الخدمة مفعلة</label>
         ${s.section === "maint" || isNew ? `<label class="check"><input type="checkbox" name="is_periodic" ${s.is_periodic ? "checked" : ""}> صيانة دورية (مثل تغيير الزيت) — تُحسب منها مواعيد التذكير</label>` : ""}
         ${!isNew ? '<div id="recipeBox"></div>' : '<p class="small muted">بعد الحفظ يمكنك ربط الخدمة بالمستهلكات (شامبو، واكس...) لحساب تكلفة الغسلة.</p>'}
@@ -1786,7 +1931,8 @@ async function viewServices() {
       onSubmit: async (fd) => {
         const f = fdObj(fd);
         if (!f.name) throw new Error("اكتب اسم الخدمة");
-        const rec = { name: f.name, section: f.section, price: numOrNull(f.price), sort: Number(f.sort || 0), active: fd.get("active") === "on", is_periodic: fd.get("is_periodic") === "on" };
+        const rec = { name: f.name, section: f.section, price: numOrNull(f.price), sort: Number(f.sort || 0), active: fd.get("active") === "on", is_periodic: fd.get("is_periodic") === "on",
+          price_suv: numOrNull(f.price_suv), price_van: numOrNull(f.price_van) };
         if (isNew) await q(sb.from("services").insert(rec)); else await q(sb.from("services").update(rec).eq("id", s.id));
         closeModal(); toast("تم الحفظ"); reloadList();
       },
@@ -2772,7 +2918,11 @@ function inspectionModal(j, onSaved) {
     body: `<p class="small muted">اضغط على المكان لتسجيل ملاحظة. الضغطات المتتالية تغيّر النوع.</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">${ZONES.map(([k, l]) => `<button type="button" class="btn ${z[k] ? "danger" : ""}" data-act="zone" data-k="${k}">${l}${z[k] ? ` · ${esc(z[k])}` : ""}</button>`).join("")}</div>
       ${field("notes", "ملاحظات الفحص", ins.notes, { type: "textarea", ph: "مثال: خدش قديم في الباب الخلفي الأيمن" })}
+      <div class="divider"></div><h3 style="font-size:15px;margin:0 0 6px">أغراض العميل في السيارة</h3>
+      <div class="chips" style="flex-wrap:wrap">${BELONGINGS.map((b) => `<label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" name="bel" value="${esc(b)}" ${(ins.belongings || []).includes(b) ? "checked" : ""}> ${esc(b)}</label>`).join("")}</div>
+      ${field("bel_other", "أغراض أخرى / تفاصيل (مثلاً: مبلغ 500 جنيه في الدرج)", ins.belongings_note)}
       <label class="check"><input type="checkbox" name="agreed" ${ins.agreed ? "checked" : ""}> العميل اطّلع على الملاحظات ووافق</label>
+      <label class="check"><input type="checkbox" name="sign" ${j.sign_in_path ? "" : "checked"}> توقيع العميل على الاستلام بعد الحفظ</label>
       <p class="small muted">أضف صور الملاحظات من قسم الصور بزر «صور فحص».</p>`,
     submit: "حفظ الفحص",
     acts: {
@@ -2786,8 +2936,11 @@ function inspectionModal(j, onSaved) {
     },
     onSubmit: async (fd) => {
       const f = fdObj(fd);
-      await q(sb.from("job_orders").update({ inspection: { zones: z, notes: nul(f.notes), agreed: fd.get("agreed") === "on", at: new Date().toISOString(), by: S.me.id } }).eq("id", j.id));
-      closeModal(); toast("تم حفظ الفحص"); onSaved?.();
+      await q(sb.from("job_orders").update({ inspection: { zones: z, notes: nul(f.notes), agreed: fd.get("agreed") === "on", belongings: fd.getAll("bel"), belongings_note: nul(f.bel_other), at: new Date().toISOString(), by: S.me.id } }).eq("id", j.id));
+      const wantSign = fd.get("sign") === "on";
+      closeModal(); toast("تم حفظ الفحص");
+      if (wantSign) { const b = await signaturePad("توقيع العميل على الاستلام والملاحظات"); if (b) await uploadSignature(j, b, "in").catch(fail); }
+      onSaved?.();
     },
   });
 }
@@ -2859,6 +3012,8 @@ function deliverPiecesModal(j, its, onDone) {
       const allDone = its.every((i) => ids.includes(i.id) || (i.item_status || "received") === "delivered");
       if (allDone && j.status !== "delivered") await sb.from("job_orders").update({ status: "delivered" }).eq("id", j.id);
       closeModal();
+      const sig = await signaturePad(`توقيع العميل على استلام: ${names}`);
+      if (sig) await uploadSignature(j, sig, "out").catch(fail);
       toast(allDone ? "تم تسليم الأوردر بالكامل" : `تم تسليم ${ids.length} — باقي ${open.length - ids.length} في المكان`);
       onDone?.();
     },
@@ -3374,6 +3529,7 @@ async function viewOwner(_, params) {
     <div class="card"><h3>الإيراد حسب القسم</h3>${secs.map(([s, v]) => `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between" class="small"><span>${sec(s)}</span><b class="num">${num(v)}</b></div>${bar(v, Math.max(1, ...secs.map((x) => x[1])))}</div>`).join("")}</div>
     <div class="card"><h3>أكثر الخدمات دخلاً</h3>${top.map((t) => `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between" class="small"><span>${esc(t.name)} <span class="muted">(${num(t.n)})</span></span><b class="num">${num(t.v)}</b></div>${bar(t.v, maxTop, "var(--ok)")}</div>`).join("") || '<div class="muted small">لا يوجد</div>'}</div>
     <div class="card"><h3>أيام الأسبوع</h3>${wd.map((v, i) => `<div style="display:grid;grid-template-columns:70px 1fr 70px;gap:8px;align-items:center;margin-bottom:6px" class="small"><span>${WEEKDAYS[i]}</span>${bar(v, maxWd, "var(--info)")}<b class="num" style="text-align:end">${num(v)}</b></div>`).join("")}</div>
+    ${peakHours(a.jobs)}
     ${techs.length ? `<div class="card"><h3>أفضل الفنيين / العمال</h3><table class="tbl"><tbody>${techs.map(([n, o]) => `<tr><td>${esc(n)}</td><td class="n">${o.n} أمر</td><td class="n"><b>${num(o.v)}</b></td></tr>`).join("")}</tbody></table></div>` : ""}`;
 }
 async function targetsCard() {
@@ -3579,6 +3735,222 @@ async function viewPlatform() {
       },
     });
   };
+}
+
+
+// =====================================================================
+// Extras: car-size pricing, before/after design, belongings & signatures,
+// voice notes, peak hours, AI questions
+// =====================================================================
+const SIZES = { sedan: "ملاكي", suv: "SUV / جيب", van: "فان / ميكروباص" };
+function svcPrice(svc, size) {
+  if (!svc) return 0;
+  if (size === "suv" && svc.price_suv != null) return Number(svc.price_suv);
+  if (size === "van" && svc.price_van != null) return Number(svc.price_van);
+  return svc.price != null ? Number(svc.price) : 0;
+}
+const BELONGINGS = ["نظارة", "فلوس", "أوراق العربية / الرخصة", "موبايل / شاحن", "مفاتيح أخرى", "أغراض شخصية", "مقعد أطفال"];
+
+// ---------------------------------------------------------------- signature pad (stacked above any open sheet)
+function signaturePad(title = "توقيع العميل") {
+  return new Promise((res) => {
+    const ov = document.createElement("div");
+    ov.className = "overlay";
+    ov.style.zIndex = 75;
+    ov.innerHTML = `<div class="sheet" style="max-width:560px"><div class="sheet-h"><h2>${title}</h2></div>
+      <p class="small muted" style="margin-top:0">خلّي العميل يوقّع بصباعه داخل المربع.</p>
+      <canvas id="sigC" style="width:100%;height:220px;background:#fff;border:2px dashed var(--line);border-radius:12px;touch-action:none"></canvas>
+      <div class="btns" style="margin-top:12px"><button class="btn primary" style="flex:1" data-s="ok">حفظ التوقيع</button><button class="btn" data-s="clear">مسح</button><button class="btn" data-s="skip">تخطي</button></div></div>`;
+    document.body.appendChild(ov);
+    const c = $("#sigC", ov);
+    const r = c.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    c.width = r.width * dpr; c.height = r.height * dpr;
+    const ctx = c.getContext("2d");
+    ctx.scale(dpr, dpr); ctx.lineWidth = 2.6; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#111";
+    let drawing = false, drawn = false, last = null;
+    const pos = (e) => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    c.addEventListener("pointerdown", (e) => { drawing = true; last = pos(e); c.setPointerCapture(e.pointerId); });
+    c.addEventListener("pointermove", (e) => { if (!drawing) return; const p = pos(e); ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke(); last = p; drawn = true; });
+    const end = () => (drawing = false);
+    c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+    ov.addEventListener("click", (e) => {
+      const a = e.target.closest("[data-s]")?.dataset.s;
+      if (a === "clear") { ctx.clearRect(0, 0, c.width, c.height); drawn = false; }
+      if (a === "skip") { ov.remove(); res(null); }
+      if (a === "ok") { if (!drawn) return toast("لم يتم التوقيع", true); c.toBlob((b) => { ov.remove(); res(b); }, "image/png"); }
+    });
+  });
+}
+async function uploadSignature(job, blob, kind) {
+  const path = `${job.center_id}/${job.id}/sign_${kind}_${Date.now()}.png`;
+  const { error } = await sb.storage.from("photos").upload(path, blob, { contentType: "image/png" });
+  if (error) throw error;
+  await q(sb.from("job_orders").update({ [kind === "in" ? "sign_in_path" : "sign_out_path"]: path }).eq("id", job.id));
+  return path;
+}
+
+// ---------------------------------------------------------------- before / after design for social media
+async function storageBitmap(path) {
+  const { data, error } = await sb.storage.from("photos").download(path);
+  if (error) throw error;
+  return createImageBitmap(data);
+}
+function drawCover(ctx, img, x, y, w, h) {
+  const s = Math.max(w / img.width, h / img.height);
+  const sw = w / s, sh = h / s;
+  ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
+}
+async function beforeAfterModal(j, photos) {
+  const befores = photos.filter((p) => p.stage === "before"), afters = photos.filter((p) => p.stage === "after");
+  if (!befores.length || !afters.length) return toast("محتاج صورة «قبل» وصورة «بعد» على الأقل", true);
+  let bi = 0, ai = 0, layout = "v", blob = null;
+  const W = 1080, H = 1350;
+  const render = async () => {
+    $("#baPrev").innerHTML = '<div class="loader"></div>';
+    const [b, a] = await Promise.all([storageBitmap(befores[bi].path), storageBitmap(afters[ai].path)]);
+    let logo = null;
+    if (S.settings.logoPath) logo = await storageBitmap(S.settings.logoPath).catch(() => null);
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#0e1218"; ctx.fillRect(0, 0, W, H);
+    const footer = 150, gap = 8, area = H - footer;
+    if (layout === "v") { drawCover(ctx, b, 0, 0, W, area / 2 - gap / 2); drawCover(ctx, a, 0, area / 2 + gap / 2, W, area / 2 - gap / 2); }
+    else { drawCover(ctx, b, W / 2 + gap / 2, 0, W / 2 - gap / 2, area); drawCover(ctx, a, 0, 0, W / 2 - gap / 2, area); }
+    const pill = (txt, x, y, bg) => {
+      ctx.font = 'bold 46px "IBM Plex Sans Arabic", Tahoma, sans-serif'; ctx.direction = "rtl"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const w = ctx.measureText(txt).width + 60;
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 38, w, 76, 38); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.fillText(txt, x, y + 2);
+    };
+    if (layout === "v") { pill("قبل", W - 130, 70, "rgba(210,58,58,.92)"); pill("بعد", W - 130, area / 2 + 70, "rgba(22,163,74,.95)"); }
+    else { pill("قبل", W * 0.75, 70, "rgba(210,58,58,.92)"); pill("بعد", W * 0.25, 70, "rgba(22,163,74,.95)"); }
+    ctx.fillStyle = "#0f6fd6"; ctx.fillRect(0, area, W, footer);
+    let tx = W - 50;
+    if (logo) { const lh = 100, lw = (logo.width / logo.height) * lh; ctx.drawImage(logo, W - 40 - lw, area + (footer - lh) / 2, lw, lh); tx = W - 70 - lw; }
+    ctx.direction = "rtl"; ctx.textAlign = "right"; ctx.fillStyle = "#fff"; ctx.textBaseline = "middle";
+    ctx.font = 'bold 54px "IBM Plex Sans Arabic", Tahoma, sans-serif'; ctx.fillText(S.settings.appName || "", tx, area + 55);
+    ctx.font = '36px "IBM Plex Sans Arabic", Tahoma, sans-serif'; ctx.fillText([S.settings.phone, S.settings.address].filter(Boolean).join(" · "), tx, area + 110);
+    blob = await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.9));
+    $("#baPrev").innerHTML = `<img src="${URL.createObjectURL(blob)}" style="width:100%;border-radius:12px">`;
+  };
+  modal({
+    title: "تصميم قبل / بعد للسوشيال", noForm: true,
+    body: `<div class="seg" style="margin-bottom:10px"><button data-act="lay" data-v="v" class="on">فوق وتحت</button><button data-act="lay" data-v="h">جنب بعض</button></div>
+      <div class="btns" style="margin-bottom:10px">${befores.length > 1 ? `<button class="btn sm" data-act="nb">صورة «قبل» تانية (${befores.length})</button>` : ""}${afters.length > 1 ? `<button class="btn sm" data-act="na">صورة «بعد» تانية (${afters.length})</button>` : ""}</div>
+      <div id="baPrev"></div>
+      <div class="btns" style="margin-top:12px">${navigator.canShare ? `<button class="btn primary" style="flex:1" data-act="share">مشاركة</button>` : ""}<button class="btn" style="flex:1" data-act="dl">تحميل الصورة</button></div>
+      ${!S.settings.logoPath && can("settings") ? '<p class="small muted">ارفع شعار المركز من الإعدادات العامة ليظهر في التصميم.</p>' : ""}`,
+    acts: {
+      lay: (el) => { layout = el.dataset.v; $$("#modal [data-act=lay]").forEach((x) => x.classList.toggle("on", x === el)); render().catch(fail); },
+      nb: () => { bi = (bi + 1) % befores.length; render().catch(fail); },
+      na: () => { ai = (ai + 1) % afters.length; render().catch(fail); },
+      dl: () => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `before_after_${j.number}.jpg`; a.click(); },
+      share: async () => {
+        const file = new File([blob], `before_after_${j.number}.jpg`, { type: "image/jpeg" });
+        if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: S.settings.appName }).catch(() => {});
+        else modalActs.dl();
+      },
+    },
+  });
+  await render();
+}
+
+// ---------------------------------------------------------------- voice notes
+async function recordVoice(j, onDone) {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast("التسجيل الصوتي غير مدعوم على هذا المتصفح", true);
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast("لم يتم السماح باستخدام الميكروفون", true); }
+  const mime = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/aac"].find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  const chunks = []; const t0 = Date.now();
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const ov = document.createElement("div");
+  ov.className = "overlay"; ov.style.zIndex = 75;
+  ov.innerHTML = `<div class="sheet" style="max-width:420px;text-align:center"><h2 style="margin:6px 0">جاري التسجيل…</h2>
+    <div id="recT" class="num" style="font-size:40px;font-weight:800;color:var(--bad)">0:00</div>
+    <div class="btns" style="margin-top:14px"><button class="btn ok" style="flex:1" data-r="stop">إيقاف وحفظ</button><button class="btn" data-r="cancel">إلغاء</button></div></div>`;
+  document.body.appendChild(ov);
+  const timer = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); $("#recT", ov).textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; if (s >= 180) ov.querySelector("[data-r=stop]").click(); }, 500);
+  rec.start(1000);
+  ov.addEventListener("click", async (e) => {
+    const a = e.target.closest("[data-r]")?.dataset.r; if (!a) return;
+    clearInterval(timer);
+    const stopped = new Promise((r) => (rec.onstop = r));
+    rec.stop(); await stopped;
+    stream.getTracks().forEach((t) => t.stop());
+    ov.remove();
+    if (a === "cancel") return;
+    try {
+      const type = rec.mimeType || mime || "audio/webm";
+      const ext = type.includes("mp4") || type.includes("aac") ? "m4a" : "webm";
+      const blob = new Blob(chunks, { type: type.split(";")[0] });
+      const path = `${j.center_id}/${j.id}/voice_${Date.now()}.${ext}`;
+      const { error } = await sb.storage.from("photos").upload(path, blob, { contentType: type.split(";")[0] === "audio/aac" ? "audio/aac" : ext === "m4a" ? "audio/mp4" : "audio/webm" });
+      if (error) throw error;
+      await q(sb.from("job_audio").insert({ job_id: j.id, path, seconds: Math.round((Date.now() - t0) / 1000) }));
+      toast("تم حفظ الرسالة الصوتية"); onDone?.();
+    } catch (er) { fail(er); }
+  });
+}
+
+// ---------------------------------------------------------------- peak hours (owner dashboard)
+function peakHours(jobs) {
+  const grid = Array.from({ length: 7 }, () => Array(24).fill(0));
+  jobs.forEach((j) => { const d = new Date(j.created_at); grid[d.getDay()][d.getHours()]++; });
+  let h0 = 8; for (let h = 0; h < 8; h++) if (grid.some((r) => r[h])) { h0 = h; break; }
+  const hours = Array.from({ length: 24 - h0 }, (_, i) => i + h0); // من 8 ص (أو أبكر لو فيه شغل) → 11 م
+  const max = Math.max(1, ...grid.flat());
+  const h12 = (h) => (h === 0 ? "12ص" : h === 12 ? "12م" : h > 12 ? `${h - 12}م` : `${h}ص`);
+  let best = [0, 0, 0];
+  grid.forEach((r, d) => r.forEach((v, h) => { if (v > best[2]) best = [d, h, v]; }));
+  return `<div class="card"><h3>أوقات الذروة</h3>
+    <table style="border-collapse:separate;border-spacing:2px;font-size:9.5px;width:100%;table-layout:fixed"><tr><td style="width:44px"></td>${hours.map((h) => `<td style="text-align:center;color:var(--muted);overflow:visible;white-space:nowrap">${(h - h0) % (hours.length > 16 ? 3 : 2) === 0 ? h12(h) : ""}</td>`).join("")}</tr>
+    ${grid.map((r, d) => `<tr><td style="white-space:nowrap;color:var(--muted);font-size:10.5px">${WEEKDAYS[d]}</td>${hours.map((h) => `<td title="${r[h]}" style="height:20px;border-radius:4px;background:${r[h] ? `rgba(15,111,214,${0.15 + 0.85 * (r[h] / max)})` : "var(--line)"}"></td>`).join("")}</tr>`).join("")}</table>
+    ${best[2] ? `<p class="small" style="margin:8px 0 0">أزحم وقت: <b>${WEEKDAYS[best[0]]} الساعة ${h12(best[1])}</b> (${best[2]} أمر). جهّز عمالاً أكثر في هذا الوقت.</p>` : ""}</div>`;
+}
+
+// ---------------------------------------------------------------- AI questions
+async function viewAsk() {
+  if (!(S.me.role === "manager" || (can("reports") && can("prices_view")))) throw new Error("ليس لديك صلاحية");
+  const m = page("اسأل التطبيق", { back: true });
+  const has = await sb.rpc("has_ai_key").then((r) => r.data === true).catch(() => false);
+  const ideas = ["كام كسبنا الشهر ده مقارنة باللي فات؟", "مين أكتر العملاء عليهم فلوس؟", "أنهي خدمة بتكسب أكتر؟", "المصروفات زادت في إيه؟", "مين أحسن فني الشهر ده؟", "إيه اللي محتاج أعمله الأسبوع ده؟"];
+  S.askLog = S.askLog || [];
+  const draw = () => {
+    $("#askLog").innerHTML = S.askLog.map((x) => `<div class="card" style="margin-bottom:8px"><div class="small muted">${esc(x.q)}</div><div style="white-space:pre-wrap;margin-top:6px">${esc(x.a)}</div></div>`).reverse().join("");
+  };
+  m.innerHTML = `${!has ? `<div class="card" style="background:var(--warn-soft)"><b>محتاج مفتاح Claude API</b><p class="small" style="margin:6px 0 0">${S.me.role === "manager" ? "أضفه من الإعدادات العامة ← الذكاء الاصطناعي. التكلفة على حسابك في Anthropic حسب الاستخدام." : "اطلب من المدير إضافته من الإعدادات."}</p></div>` : ""}
+    <div class="field"><textarea class="input" id="askQ" placeholder="اكتب سؤالك عن المركز… مثال: كام كسبنا من السجاد الشهر ده؟"></textarea></div>
+    <button class="btn primary block" data-act="ask" ${has ? "" : "disabled"}>اسأل</button>
+    <div class="chips" style="flex-wrap:wrap;margin-top:10px">${ideas.map((i) => `<button class="chip" data-act="idea">${esc(i)}</button>`).join("")}</div>
+    <p class="small muted">الإجابة من ملخص بيانات مركزك (آخر 13 شهر). راجع الأرقام المهمة من التقارير قبل أي قرار.</p>
+    <div id="askLog"></div>`;
+  draw();
+  S.acts.idea = (el) => { $("#askQ").value = el.textContent; };
+  S.acts.ask = async (el) => {
+    const qtext = $("#askQ").value.trim();
+    if (qtext.length < 3) return toast("اكتب سؤالك", true);
+    el.disabled = true; el.textContent = "جاري التفكير…";
+    try {
+      const { data, error } = await sb.functions.invoke("ask", { body: { question: qtext } });
+      if (error) throw new Error(await fnError(error));
+      if (data?.error) throw new Error(data.error);
+      S.askLog.push({ q: qtext, a: data.answer }); $("#askQ").value = ""; draw();
+    } catch (er) { fail(er); } finally { el.disabled = false; el.textContent = "اسأل"; }
+  };
+}
+
+// ---------------------------------------------------------------- offline bar
+function updateOfflineBar() {
+  let bar = $("#offBar");
+  const n = oqGet().length, failedN = JSON.parse(localStorage.getItem(OQ_FAILED) || "[]").length;
+  const off = !navigator.onLine;
+  if (!off && !n && !failedN) { bar?.remove(); return; }
+  if (!bar) { bar = document.createElement("div"); bar.id = "offBar"; bar.style.cssText = "position:fixed;inset-inline:0;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom));z-index:29;text-align:center;font-size:12.5px;font-weight:700;padding:6px;color:#fff"; document.body.appendChild(bar); }
+  bar.style.background = off ? "#b45309" : failedN ? "var(--bad)" : "var(--brand)";
+  bar.textContent = off ? `بدون إنترنت${n ? ` · ${n} عملية محفوظة على الجهاز` : ""} — تُرفع تلقائياً عند رجوع النت`
+    : n ? `جاري رفع ${n} عملية محفوظة…` : `${failedN} عملية لم تُرفع (مرفوضة من النظام) — راجع المدير`;
 }
 
 // ---------------------------------------------------------------- start
