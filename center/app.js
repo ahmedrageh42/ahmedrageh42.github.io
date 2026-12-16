@@ -207,7 +207,7 @@ const icon = (n, extra = "") =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" ${extra}>${I[n]}</svg>`;
 
 // ---------------------------------------------------------------- state
-const S = {
+const S = { routeSeq: 0,
   me: null, center: null, settings: { ...DEFAULT_SETTINGS }, techs: [], services: [], people: {},
   acts: {}, jobsFilter: { status: "open", section: "all", q: "" }, lastSection: localStorage.getItem("sc_section") || "maint",
 };
@@ -270,7 +270,9 @@ function errMsg(e) {
   if (/Invalid login/i.test(m)) return "اسم المستخدم أو كلمة المرور غير صحيحة";
   return m;
 }
-const fail = (e) => { console.error(e); toast(errMsg(e), true); };
+// Programming slips such as "null is not an object" mean nothing to staff; they go to the console only.
+const isGlitch = (e) => e instanceof TypeError && /null|undefined|not an object|Cannot (read|set) properties/i.test(e.message || "");
+const fail = (e) => { console.error(e); if (isGlitch(e)) return; toast(errMsg(e), true); };
 async function q(promise) {
   const { data, error } = await promise;
   if (error) throw error;
@@ -536,8 +538,12 @@ function page(title, { back = false, action = "", fab = false } = {}) {
   $("#fab").classList.toggle("hidden", !(fab && can("jobs_create")));
   S.acts = {};
   window.scrollTo(0, 0);
-  const m = $("#main");
+  // a fresh container per page: a page the user already left keeps writing into its own detached
+  // container instead of the new page, so late results from a slow page never mix with the current one
+  const old = $("#main");
+  const m = old.cloneNode(false);
   m.innerHTML = '<div class="loader"></div>';
+  old.replaceWith(m);
   return m;
 }
 
@@ -561,10 +567,14 @@ async function route() {
   const { path, params } = parseHash();
   $$(".nav a").forEach((a) => a.classList.toggle("on", path.startsWith(a.dataset.tab) || (a.dataset.tab === "jobs" && path.startsWith("job")) || (a.dataset.tab === "customers" && path.startsWith("customer"))));
   refreshBell();
+  const seq = ++S.routeSeq;
   for (const [re, fn] of ROUTES) {
     const m = path.match(re);
     if (m) {
-      try { await fn(m[1], params); } catch (e) { fail(e); $("#main").innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; }
+      try { await fn(m[1], params); } catch (e) {
+        if (seq !== S.routeSeq) return; // user moved to another page while this one was loading: ignore
+        fail(e); $("#main").innerHTML = `<div class="empty">${esc(isGlitch(e) ? "تعذر فتح الصفحة، اسحب للتحديث أو افتحها مرة أخرى" : errMsg(e))}</div>`;
+      }
       return;
     }
   }
@@ -700,7 +710,7 @@ async function viewJobs(_, params) {
     <div style="text-align:center;margin-top:12px"><button class="btn hidden" id="moreBtn" data-act="more">تحميل المزيد</button></div>`;
   let offset = 0;
   const load = async (reset = true) => {
-    if (reset) { offset = 0; $("#jobList").innerHTML = '<div class="loader"></div>'; }
+    if (reset) { offset = 0; $("#jobList", m).innerHTML = '<div class="loader"></div>'; }
     let qy = sb.from("jobs_v").select("*").is("deleted_at", null).order("created_at", { ascending: false }).range(offset, offset + PAGE - 1);
     if (F.section !== "all") qy = qy.eq("section", F.section);
     if (F.status === "open") qy = qy.in("status", OPEN_STATUSES);
@@ -712,18 +722,18 @@ async function viewJobs(_, params) {
       else qy = qy.or(`customer_name.ilike.*${t}*,plate.ilike.*${t}*`);
     }
     const rows = await q(qy);
-    const list = $("#jobList");
+    const list = $("#jobList", m);
     if (reset) list.innerHTML = "";
     list.insertAdjacentHTML("beforeend", rows.map((j) => jobRow(j)).join(""));
     if (reset && !rows.length) list.innerHTML = '<div class="empty">لا توجد أوامر</div>';
     offset += rows.length;
-    $("#moreBtn").classList.toggle("hidden", rows.length < PAGE);
+    $("#moreBtn", m).classList.toggle("hidden", rows.length < PAGE);
   };
   S.acts.sec = (el) => { F.section = el.dataset.v; $$("[data-act=sec]").forEach((b) => b.classList.toggle("on", b === el)); load(); };
   S.acts.st = (el) => { F.status = el.dataset.v; $$("[data-act=st]").forEach((b) => b.classList.toggle("on", b === el)); load(); };
   S.acts.more = () => load(false);
   S.acts.openJob = (el) => (location.hash = `#/job/${el.dataset.id}`);
-  $("#jq").addEventListener("input", debounce((e) => { F.q = e.target.value; load(); }, 350));
+  $("#jq", m).addEventListener("input", debounce((e) => { F.q = e.target.value; load(); }, 350));
   await load();
 }
 
@@ -742,12 +752,12 @@ async function viewCustomers() {
     <div style="text-align:center;margin-top:12px"><button class="btn hidden" id="moreBtn" data-act="more">تحميل المزيد</button></div>`;
   let offset = 0, phase = "";
   const load = async (reset = true) => {
-    const t = $("#cq").value;
-    const list = $("#cl");
+    const t = $("#cq", m).value;
+    const list = $("#cl", m);
     if (t.trim()) {
       const rows = await searchCustomers(t, 60);
       list.innerHTML = rows.length ? rows.map((c) => customerRow(c)).join("") : '<div class="empty">لا توجد نتائج</div>';
-      $("#moreBtn").classList.add("hidden");
+      $("#moreBtn", m).classList.add("hidden");
       return;
     }
     if (reset) { offset = 0; list.innerHTML = '<div class="loader"></div>'; }
@@ -757,18 +767,18 @@ async function viewCustomers() {
     if (reset) list.innerHTML = rows.length ? "" : '<div class="empty">لا يوجد عملاء بعد</div>';
     list.insertAdjacentHTML("beforeend", rows.map((c) => customerRow(c)).join(""));
     offset += rows.length;
-    $("#moreBtn").classList.toggle("hidden", rows.length < PAGE);
+    $("#moreBtn", m).classList.toggle("hidden", rows.length < PAGE);
   };
   // phase filter chips (distinct phases)
   q(sb.from("customers").select("phase").is("deleted_at", null).not("phase", "is", null).limit(2000)).then((r) => {
     const ph = [...new Set(r.map((x) => x.phase).filter(Boolean))].sort();
-    if (ph.length) $("#phaseChips").innerHTML = [["", "الكل"], ...ph.map((p) => [p, `${S.settings.labels.phase} ${p}`])].map(([v, l]) => `<button class="chip ${v === phase ? "on" : ""}" data-act="phase" data-v="${esc(v)}">${esc(l)}</button>`).join("");
+    if (ph.length) $("#phaseChips", m).innerHTML = [["", "الكل"], ...ph.map((p) => [p, `${S.settings.labels.phase} ${p}`])].map(([v, l]) => `<button class="chip ${v === phase ? "on" : ""}" data-act="phase" data-v="${esc(v)}">${esc(l)}</button>`).join("");
   }).catch(() => {});
   S.acts.phase = (el) => { phase = el.dataset.v; $$("[data-act=phase]").forEach((b) => b.classList.toggle("on", b === el)); load(); };
   S.acts.more = () => load(false);
   S.acts.openCustomer = (el) => (location.hash = `#/customer/${el.dataset.id}`);
   S.acts.add = () => customerModal(null, (c) => (location.hash = `#/customer/${c.id}`));
-  $("#cq").addEventListener("input", debounce(() => load().catch(fail), 350));
+  $("#cq", m).addEventListener("input", debounce(() => load().catch(fail), 350));
   await load();
 }
 
@@ -1208,6 +1218,7 @@ async function viewJob(id) {
     <div class="card">
       <div class="card-title"><h3>${isCarpet ? `السجاد (${items.length}) · في المكان ${items.filter((i) => (i.item_status || "received") !== "delivered").length}` : "الخدمات وقطع الغيار"}</h3><div class="btns">
         ${isCarpet && can("jobs_edit") && !j.deleted_at && items.some((i) => (i.item_status || "received") !== "delivered") ? `<button class="btn sm ok" data-act="deliverPieces">تسليم سجاد</button>` : ""}
+        ${isCarpet && can("jobs_edit") && !j.deleted_at && items.length && items.every((i) => i.item_status === "delivered") && !["delivered", "cancelled", "rejected"].includes(j.status) ? `<button class="btn sm ok" data-act="closeCarpet">كل السجاد اتسلّم — إغلاق الأوردر</button>` : ""}
         ${canItems ? `<button class="btn sm primary" data-act="addItem">${icon("plus", 'width="15" height="15"')} إضافة</button>` : ""}</div></div>
       ${items.length ? `<table class="items"><thead><tr><th>البيان</th><th>الكمية</th>${showMoney ? "<th>السعر</th><th style='text-align:end'>الإجمالي</th>" : ""}</tr></thead><tbody>
         ${items.map((it) => `<tr ${canItems ? `data-act="editItem" data-id="${it.id}" style="cursor:pointer"` : ""}>
@@ -1293,6 +1304,7 @@ async function viewJob(id) {
     reload();
   };
   S.acts.deliverPieces = () => deliverPiecesModal(j, items, reload);
+  S.acts.closeCarpet = async () => { await q(sb.from("job_orders").update({ status: "delivered" }).eq("id", j.id)); toast("تم إغلاق الأوردر"); reload(); };
   S.acts.collage = () => beforeAfterModal(j, photos).catch(fail);
   S.acts.rec = () => recordVoice(j, reload);
   S.acts.delAudio = async (el) => { if (await confirmBox("حذف الرسالة الصوتية؟", { ok: "حذف" })) { await q(sb.from("job_audio").update({ deleted_at: new Date().toISOString(), deleted_by: S.me.id }).eq("id", el.dataset.id)); reload(); } };
@@ -3010,7 +3022,10 @@ function deliverPiecesModal(j, its, onDone) {
       }
       await q(sb.from("job_items").update({ item_status: "delivered" }).in("id", ids));
       const allDone = its.every((i) => ids.includes(i.id) || (i.item_status || "received") === "delivered");
-      if (allDone && j.status !== "delivered") await sb.from("job_orders").update({ status: "delivered" }).eq("id", j.id);
+      if (allDone && j.status !== "delivered") {
+        const { error } = await sb.from("job_orders").update({ status: "delivered" }).eq("id", j.id);
+        if (error && !/delivered/.test(j.status)) toast("تم تسليم السجاد، لكن تعذر إغلاق الأوردر: " + errMsg(error), true);
+      }
       closeModal();
       const sig = await signaturePad(`توقيع العميل على استلام: ${names}`);
       if (sig) await uploadSignature(j, sig, "out").catch(fail);
